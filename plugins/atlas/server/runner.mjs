@@ -61,7 +61,9 @@ export function runCommand(a, args = {}) {
     const old = fs.readdirSync(dir).filter((f) => f.endsWith(".log")).sort();
     for (const f of old.slice(0, Math.max(0, old.length - 10))) fs.rmSync(path.join(dir, f), { force: true });
   } catch {}
-  return { cmd, code, secs, raw, logRel, ...condense(a, raw, code === 0) };
+  const res = { cmd, code, secs, raw, logRel, ...condense(a, raw, code === 0) };
+  if (code !== 0) res.unrelated = unrelatedFailures(a, raw);
+  return res;
 }
 
 const FAIL_START = [
@@ -139,5 +141,48 @@ export function formatRun(res) {
   const head = `${ok ? "✓" : "✗"} ${res.cmd} — ${ok ? "passed" : `exit ${res.code}`} in ${res.secs.toFixed(1)}s`;
   const size = res.total > res.shown ? ` (${A.fmtN(res.total)} lines of output, showing ${res.shown})` : "";
   const log = res.logRel ? `\nFull log: ${res.logRel}${res.total > res.shown ? " — Read it with offset/limit or Grep it if you need more" : ""}` : "";
-  return `${head}${size}\n${res.text}${log}`;
+  const unrel = res.unrelated?.length ? `\nNot connected to your uncommitted changes (the tests and what they call are untouched) — probably failing before: ${res.unrelated.join(", ")}` : "";
+  return `${head}${size}\n${res.text}${unrel}${log}`;
+}
+
+/** Failing tests whose own file and everything they call (two hops) is untouched by the uncommitted changes: likely failing before. */
+export function unrelatedFailures(a, raw) {
+  let changed;
+  try {
+    changed = new Set(
+      spawnSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: a.root, encoding: "utf8" })
+        .stdout.split("\n")
+        .map((l) => l.slice(3).trim().replace(/^.* -> /, ""))
+        .filter(Boolean),
+    );
+  } catch {
+    return [];
+  }
+  if (!changed.size) return [];
+  const names = new Set();
+  for (const m of raw.matchAll(/^--- FAIL: (\w+)|^FAILED [^:\s]+::(?:\w+::)?(\w+)|^\s*(?:×|✕|FAIL)\s+\S+\s+>\s+(.+?)\s*$/gm)) names.add(m[1] ?? m[2] ?? m[3]);
+  const g = a.graph;
+  const out = [];
+  for (const n of names) {
+    const defs = (g.byName.get(n) ?? []).filter((s) => A.isTest(s.file));
+    if (defs.length !== 1) continue;
+    const t = defs[0];
+    if (changed.has(t.file)) continue;
+    const seen = new Set([t.id]);
+    let frontier = [t.id];
+    let touches = false;
+    for (let hop = 0; hop < 3 && !touches; hop++) {
+      const next = [];
+      for (const id of frontier)
+        for (const c of g.callees.get(id) ?? []) {
+          if (seen.has(c)) continue;
+          seen.add(c);
+          if (changed.has(g.syms[c].file)) touches = true;
+          next.push(c);
+        }
+      frontier = next;
+    }
+    if (!touches) out.push(n);
+  }
+  return out;
 }

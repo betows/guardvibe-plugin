@@ -599,10 +599,32 @@ export function testCommand(a, testFiles) {
       return c.cmds.test ? `${c.cmds.test} -- ${list}` : null;
   }
 }
+/** Test functions that call (directly or one hop away) any of these symbols. */
+export function testsCovering(a, syms) {
+  const g = a.graph;
+  const names = new Set();
+  const visit = (id, depth) => {
+    for (const r of g.callers.get(id) ?? []) {
+      if (r.from == null) continue;
+      const s = g.syms[r.from];
+      if (A.isTest(s.file)) {
+        if (/^(Test|test_|Benchmark)|^test/.test(s.name) && s.parent == null) names.add(s.name);
+        else if (s.parentName && /^Test/.test(s.parentName)) names.add(s.name);
+      } else if (depth < 1) visit(r.from, depth + 1);
+      if (names.size > 8) return;
+    }
+  };
+  for (const s of syms.slice(0, 3)) if (s && !A.CLASSY.has(s.kind)) visit(s.id, 0);
+  return [...names];
+}
 /** "Verify:" line pointing at atlas_test (condensed output) with the exact underlying command. */
-export function verifyLine(a, tests, cmd) {
+export function verifyLine(a, tests, cmd, names = []) {
   const tc = conventions(a).cmds.typecheck;
-  const t = tests.length ? `atlas_test {"files":${JSON.stringify(tests.slice(0, 4))}}` : "atlas_test";
+  const filterable = ["go", "pytest", "cargo"].includes(conventions(a).runner);
+  const args = {};
+  if (tests.length) args.files = tests.slice(0, 4);
+  if (filterable && names.length) args.filter = names.slice(0, 6).join("|");
+  const t = Object.keys(args).length ? `atlas_test ${JSON.stringify(args)}` : "atlas_test";
   return `Verify: ${t} (runs \`${cmd}\`)${tc ? `, then atlas_test {"what":"typecheck"}` : ""}`;
 }
 export function conventionsLine(a) {
@@ -682,9 +704,11 @@ export function briefing(a, prompt, { budget = 1600, sessionId } = {}) {
   }
   const co = coChanged(a, files[0]).filter((c) => !files.includes(c.file)).slice(0, 4);
   if (co.length) out.push(`Usually changed together with ${files[0]}: ${co.map((c) => `${c.file} (${c.together}/${c.of} commits)`).join(", ")}`);
-  const tests = relatedTests(a, files[0]);
+  const covering = testsCovering(a, startSyms.map((x) => x.s));
+  const coveringFiles = [...new Set(covering.flatMap((n) => (a.graph.byName.get(n) ?? []).filter((s) => A.isTest(s.file)).map((s) => s.file)))];
+  const tests = coveringFiles.length && covering.length ? coveringFiles : relatedTests(a, files[0]);
   const cmd = testCommand(a, tests);
-  if (cmd) out.push(verifyLine(a, tests, cmd));
+  if (cmd) out.push(verifyLine(a, tests, cmd, covering));
   // libraries named in the prompt: their installed version is one call away
   try {
     const low = norm(prompt).toLowerCase();
@@ -985,7 +1009,7 @@ export function hookBrief() {
   const input = readStdin();
   if (process.env.ATLAS_BRIEF === "off") return;
   const prompt = String(input.prompt ?? "").trim();
-  if (prompt.length < 4 || prompt.startsWith("/") || prompt.startsWith("#")) return;
+  if (prompt.length < 4 || /^[/#<]/.test(prompt) || /<task-notification>|^\[SYSTEM NOTIFICATION|<system-reminder>/.test(prompt)) return;
   const a = hookAtlas(input, 6000);
   if (!a) return;
   const text = briefing(a, prompt, { budget: +(process.env.ATLAS_BRIEF_TOKENS || 1600), sessionId: input.session_id });
