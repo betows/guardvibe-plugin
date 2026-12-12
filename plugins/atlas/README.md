@@ -24,6 +24,18 @@ Small talk ("ok, continue", "valeu, pode dar push") gets nothing, so it never ad
 
 **Before "done", a completeness check.** When Claude is about to stop, Atlas re-checks the files it changed, and also compares a new feature with its closest existing sibling: *"New actionAlignMiddleLeft looks like existing actionAlignLeft. actionAlignLeft is also wired in actions/index.ts, App.contextMenu.tsx, locales/\*.json — actionAlignMiddleLeft isn't."* Claude fixes it or says it's intentional. It asks at most twice per session.
 
+**Security on every edit (GuardVibe rules).** The lines an edit adds are checked for what AI-written code ships most often: hardcoded keys (AWS, Stripe live, GitHub, AI providers), secrets in browser-exposed env vars (`NEXT_PUBLIC_…SECRET`), SQL and shell injection, `eval`, XSS sinks, TLS or JWT verification turned off, permissive CORS with credentials, weak password hashing, `Math.random` tokens, open redirects, logged credentials. Only new lines are reported, tests and fixtures are skipped, and `atlas-ignore` on a line silences it. Run over everything in four real repos (335k lines), the rules raise 9 findings, most worth a look. To check the deployed app from the outside, there's [GuardVibe](https://guardvibe.app).
+
+**Test output without the noise.** `atlas_test` runs the project's own test, typecheck, lint or build command and returns the failures, each in-repo location with its enclosing function, and the summary. A 97-line pytest run comes back as 24 lines, and the full log stays in `.atlas/runs/`. It also says which failing tests have nothing to do with your uncommitted changes, so Claude doesn't chase failures that were there before. Only the project's detected commands can run: file arguments must exist inside the repo and test filters are limited to safe characters.
+
+**The library version you actually have.** `atlas_lib` looks APIs up in the installed version, offline: `.d.ts` files and bundled docs in `node_modules`, Python virtualenvs and the Go module cache. In a Next.js 16 app, "cookies set options" returns the options table from `node_modules/next/dist/docs` for 16.5.1, not what the model remembers from an older version. Briefings point to it when a prompt names a dependency.
+
+**Memory that survives compaction.** Before Claude Code compacts the context, Atlas writes a hand-off from the transcript and gives it back right after compaction: the task, what the user asked since, files changed with line counts, commands that failed (so they aren't retried blindly) and the last test result. Every session is also journaled in `.atlas/journal.json` (task, files, test result). Session start lists recent sessions, and briefings recall earlier sessions that touched the same files.
+
+**Subagents start informed.** When Claude launches a subagent, the briefing for the subagent's task is appended to its prompt, so it doesn't re-explore. Permission rules are untouched.
+
+**Terse mode**, opt-in: `ATLAS_TERSE=on` for the shortest useful answers.
+
 **A graph of your repo** behind all of this: files, functions, classes, methods, types, imports and who-calls-what for TypeScript/JavaScript, Python, Go, Rust, Java, Kotlin, C#, Swift, PHP, Ruby, C/C++ and Markdown, including monorepo workspace packages, `tsconfig` aliases and barrel files, plus co-change history from git. Updates are incremental (889 files index in about 1 s, then under 0.3 s; a briefing takes about 0.7 s on that repo). The cache lives in `.atlas/`, git-ignored automatically.
 
 **Tools that answer in one call what usually takes many:**
@@ -31,6 +43,8 @@ Small talk ("ok, continue", "valeu, pode dar push") gets nothing, so it never ad
 | Tool | Instead of |
 | --- | --- |
 | `atlas_context "<task>"` | 5–15 greps and file reads: relevant files and the code of the key functions within a token budget |
+| `atlas_test` | running tests/builds with Bash and reading hundreds of lines of passing output |
+| `atlas_lib` | guessing a library's API from memory, or fetching docs for the wrong version |
 | `atlas_check` | finding out after the fact that a change was incomplete: broken references, signature mismatches, missing wiring, co-changed files, tests to run |
 | `atlas_find` | grepping for a definition |
 | `atlas_symbol` | reading a 1,500-line file to see one function (comes with its callers and callees) |
@@ -70,7 +84,9 @@ Gains are biggest on large codebases, vague prompts and "I broke it" prompts; sm
 Environment variables:
 
 - `ATLAS_BRIEF=off` turns off the per-prompt briefing; `ATLAS_BRIEF_TOKENS=1600` sets its maximum size.
-- `ATLAS_CHECK=off` turns off the checks after edits and before finishing.
+- `ATLAS_CHECK=off` turns off the checks after edits and before finishing; `ATLAS_SECURITY=off` only the security rules.
+- `ATLAS_MEMORY=off` turns off the compaction hand-off and session journal; `ATLAS_SUBAGENT=off` the subagent briefing.
+- `ATLAS_TERSE=on` asks for very short answers. `ATLAS_TEST_TIMEOUT=600` (seconds) limits `atlas_test`.
 - `ATLAS_READ_GUARD=off` turns off the large-file read guard; `ATLAS_READ_GUARD_LINES=1000` changes its threshold.
 - `ATLAS_RULES=off` drops the working rules from the session start; `ATLAS_SESSION=off` drops the whole session-start summary.
 - `ATLAS_ROOT=/path` indexes a different directory than the project root.
@@ -90,6 +106,6 @@ node server/atlas.mjs check
 
 ## How it works
 
-Two dependency-free Node modules. `server/atlas.mjs` speaks MCP over stdio: it strips comments and strings, extracts symbols with language-aware rules, resolves imports (relative paths, aliases, workspace packages, Python modules, Go packages, Rust `crate::` paths), links identifier uses to definitions (member calls like `obj.method()` go to methods, `pkg.Func()` to the imported module), and ranks files with PageRank. `server/brain.mjs` reads the prompt (Portuguese-to-code vocabulary, concept synonyms, stemming, stack frames, quoted strings, recency), scores symbols against the task (idf-weighted matches on names, paths, signatures, doc comments and function bodies, with a coverage bonus for files that match every concept), spreads relevance along call edges and abstains when nothing clearly matches. The checks compare each changed file with its version at HEAD.
+Dependency-free Node modules. `server/atlas.mjs` speaks MCP over stdio: it strips comments and strings, extracts symbols with language-aware rules, resolves imports (relative paths, aliases, workspace packages, Python modules, Go packages, Rust `crate::` paths), links identifier uses to definitions (member calls like `obj.method()` go to methods, `pkg.Func()` to the imported module), and ranks files with PageRank. `server/brain.mjs` reads the prompt (Portuguese-to-code vocabulary, concept synonyms, stemming, stack frames, quoted strings, recency), scores symbols against the task (idf-weighted matches on names, paths, signatures, doc comments and function bodies, with a coverage bonus for files that match every concept), spreads relevance along call edges and abstains when nothing clearly matches. The checks compare each changed file with its version at HEAD. `runner.mjs` runs and condenses commands, `lib.mjs` indexes installed packages once per version, `memory.mjs` reads the session transcript for the hand-off and journal, and `security.mjs` holds the GuardVibe rules.
 
 Tests: `node --test server/`.
