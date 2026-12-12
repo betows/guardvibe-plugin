@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import * as A from "./atlas.mjs";
 import * as M from "./memory.mjs";
 import { dependencies } from "./lib.mjs";
+import { scanSecurity } from "./security.mjs";
 
 export const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
 
@@ -765,6 +766,7 @@ const CODE_GLOBS = () => Object.keys(A.EXT).filter((e) => !["md", "mdx"].include
 export function analyzeChanges(a, files, { quick = false, also = [] } = {}) {
   const must = [];
   const check = [];
+  const security = [];
   const g = a.graph;
   const changed = new Set([...files, ...also]);
   for (const rel of files) {
@@ -774,6 +776,11 @@ export function analyzeChanges(a, files, { quick = false, also = [] } = {}) {
       src = fs.readFileSync(abs, "utf8");
     } catch {
       continue;
+    }
+    for (const f of scanSecurity(a, rel, src)) {
+      const line = `Security: ${rel}:${f.line} [${f.id}] ${f.msg} — \`${f.code}\``;
+      (f.sev === "must" ? must : check).push(line);
+      security.push(line);
     }
     if (/\.json$/i.test(rel) && !/tsconfig|jsconfig|\.vscode|devcontainer/.test(rel)) {
       try {
@@ -828,7 +835,7 @@ export function analyzeChanges(a, files, { quick = false, also = [] } = {}) {
     for (const f of files) for (const c of coChanged(a, f, { minSupport: 3, minConf: 0.5 })) if (!changed.has(c.file) && !A.isTest(c.file)) co.set(c.file, `${c.file} (changed with ${f} in ${c.together}/${c.of} commits)`);
     if (co.size) check.push(`Often changed together with what you edited, but untouched: ${[...co.values()].slice(0, 5).join(", ")}`);
   }
-  return { must, check };
+  return { must, check, security };
 }
 function balance(rel, src, lang) {
   if (["py", "rb", "md"].includes(lang)) return null;
@@ -1009,8 +1016,9 @@ export function hookPostEdit() {
   if (!st.edited.includes(rel)) st.edited.push(rel);
   saveState(input.session_id, st);
   const res = analyzeChanges(a, [rel], { quick: true, also: st.edited });
-  if (!res.must.length) return;
-  emit("PostToolUse", `[atlas] This edit left problems:\n${res.must.map((x) => `- ${x}`).join("\n")}`);
+  const items = [...new Set([...res.must, ...res.security])];
+  if (!items.length) return;
+  emit("PostToolUse", `[atlas] This edit left problems:\n${items.map((x) => `- ${x}`).join("\n")}`);
 }
 
 /** Stop: before the agent reports "done", check the files it edited for broken or incomplete changes. Blocks at most twice per session. */

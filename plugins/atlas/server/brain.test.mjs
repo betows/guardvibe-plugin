@@ -149,3 +149,22 @@ test("atlas_lib reads the installed version of a dependency", async () => {
   assert.match(briefing(a, "the pay-sdk refund for an invoice uses the wrong amount"), /Installed versions: pay-sdk@2\.3\.1/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("security rules flag risky lines an edit adds, not old ones", () => {
+  const dir = repo({ ...FILES, "src/db.ts": "export const q = (db, id) => db.query(`select * from t where id = ${id}`);\n" });
+  fs.writeFileSync(path.join(dir, "src/pay.ts"), 'const stripeKey = "sk_live_' + "a".repeat(24) + '";\nexport const cfg = { apiKey: process.env.KEY, password: "hunter2hunter2" };\n');
+  fs.appendFileSync(path.join(dir, "src/db.ts"), "export const del = (db, id) => db.query(`delete from t where id = ${id}`);\n");
+  fs.writeFileSync(path.join(dir, ".env.local"), "NEXT_PUBLIC_STRIPE_SECRET_KEY=abc\n");
+  fs.writeFileSync(path.join(dir, "src/view.tsx"), '"use client";\nexport const V = ({ html }) => <div dangerouslySetInnerHTML={{ __html: html }} />;\n');
+  const a = openAtlas(dir);
+  const res = analyzeChanges(a, ["src/pay.ts", "src/db.ts", ".env.local", "src/view.tsx"]);
+  const all = res.security.join("\n");
+  assert.match(all, /src\/pay\.ts:1 \[stripe-live\]/);
+  assert.match(all, /src\/pay\.ts:2 \[hardcoded-secret\]/);
+  assert.match(all, /src\/db\.ts:2 \[sql-template\]/);
+  assert.doesNotMatch(all, /src\/db\.ts:1 /, "pre-existing lines are not re-reported");
+  assert.match(all, /\.env\.local:1 \[public-secret-env\]/);
+  assert.match(all, /src\/view\.tsx:2 \[xss-html\]/);
+  assert.ok(res.must.some((x) => /stripe-live/.test(x)));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
