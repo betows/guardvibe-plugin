@@ -66,16 +66,16 @@ Small talk ("ok, continue", "valeu, pode dar push") gets nothing, so it never ad
 | Right files in the top 5 | 77% | **91%** |
 | Small talk correctly left alone | 2 of 4 | **4 of 4** |
 
-**End to end**, headless Claude Code on real repos, with and without Atlas 1.1. Bugs were planted in [gin](https://github.com/gin-gonic/gin) and each fix was checked with `go test`; every run, with and without Atlas, fixed its bug:
+**End to end**, headless Claude Code on real repos, with and without Atlas 1.2. Bugs were planted in [gin](https://github.com/gin-gonic/gin) and each fix was checked with `go test`. Every run, with and without Atlas, fixed its bug:
 
-| Task (prompt as given) | Without | With Atlas 1.1 |
+| Task (prompt as given) | Without | With Atlas 1.2 |
 | --- | --- | --- |
-| "rotas com barra no final estão perdendo a barra quando o path é limpo, conserta" | $0.339, 10 turns | **$0.294**, 7 turns (−13%) |
-| "when a query param is repeated in the URL we get the wrong value back. fix it" | $0.357, 11.3 turns | **$0.335**, 10.7 turns (−6%) |
-| "quebrei alguma coisa na minha última mudança, os testes estão falhando. arruma" | $0.324, 8.7 turns | **$0.273**, 6.3 turns (−16%) |
-| excalidraw (889 files): "adiciona uma ação no menu de contexto pra trocar as cores de traço e de fundo" | $1.236, 43.5 turns | **$1.015**, 38 turns (−18%) |
+| "rotas com barra no final estão perdendo a barra quando o path é limpo, conserta" | $0.339, 10 turns, 419k input tokens | **$0.296**, 7 turns, 293k (−13% cost) |
+| "when a query param is repeated in the URL we get the wrong value back. fix it" | $0.357, 11.3 turns, 502k | **$0.319**, 9 turns, 400k (−11%) |
+| "quebrei alguma coisa na minha última mudança, os testes estão falhando. arruma" | $0.324, 8.7 turns, 382k | **$0.293**, 7.7 turns, 306k (−10%) |
+| excalidraw (889 files): "adiciona uma ação no menu de contexto pra trocar as cores de traço e de fundo" | $1.236, 43.5 turns | **$1.085**, 40.5 turns (−12%) |
 
-Means of 2–3 runs per cell; individual runs vary (one 1.1 run on the query-param task cost $0.365). In the excalidraw task both versions wired the new action in all five required places. With Atlas the action also got its own file and a Portuguese label. Earlier 1.0 measurements on excalidraw: −13% on an impact question, −15% on implementing an action.
+Means of 3 runs per cell (2 for excalidraw), all with a warm prompt cache. Every Atlas run on the gin tasks was cheaper than the average without it. In the excalidraw task every run, with and without Atlas, wired the new action in all five required places (action, index, type union, context menu, locale). Earlier measurements on excalidraw with 1.0: −13% on an impact question, −15% on implementing an action.
 
 Gains are biggest on large codebases, vague prompts and "I broke it" prompts; smallest on tiny, well-named edits that one grep finds.
 
