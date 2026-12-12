@@ -1,0 +1,18 @@
+{
+  "name": "guardvibe",
+  "version": "1.0.0",
+  "description": "Scan your deployed app for leaked keys, open databases and exposed files, then fix them in your code. One command: /guardvibe:secure <url>.",
+  "author": {
+    "name": "GuardVibe",
+    "url": "https://guardvibe-app.vercel.app"
+  },
+  "homepage": "https://guardvibe-app.vercel.app/docs#mcp",
+  "keywords": [
+    "security",
+    "scanner",
+    "supabase",
+    "firebase",
+    "nextjs",
+    "vibe-coding"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "guardvibe",
+  "owner": {
+    "name": "GuardVibe",
+    "url": "https://guardvibe-app.vercel.app"
+  },
+  "metadata": {
+    "description": "Security scanning for apps built with AI tools.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "guardvibe",
+      "source": "./plugins/guardvibe",
+      "description": "Scan your deployed app for leaked keys, open databases and exposed files, then fix them in your code.",
+      "version": "1.0.0",
+      "category": "security",
+      "homepage": "https://guardvibe-app.vercel.app/docs#mcp"
+    }
+  ]
+}
