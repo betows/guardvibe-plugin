@@ -1,6 +1,6 @@
 # Atlas: a code graph for Claude
 
-Claude spends most of its tokens **reading**: grepping around, opening whole files, re-reading them after a compaction, re-discovering the same facts every session. Atlas gives Claude a map of your codebase instead, so it reads only what it needs.
+Claude spends most of its tokens **reading**: grepping around, opening whole files, re-reading them after a compaction, re-discovering the same facts every session. Atlas gives Claude a map of your codebase instead: it briefs Claude on where each prompt lands in the code, checks every edit for what it broke, and catches incomplete changes before Claude says it's done.
 
 ```
 claude plugin marketplace add betows/guardvibe-plugin
@@ -11,13 +11,27 @@ Needs Node.js 18+. No API key, no account, nothing leaves your machine.
 
 ## What it does
 
-- **Builds a graph of your repo**: files, functions, classes, methods, types, imports and who-calls-what, for TypeScript/JavaScript, Python, Go, Rust, Java, Kotlin, C#, Swift, PHP, Ruby, C/C++ and Markdown. It understands monorepo workspace packages, `tsconfig` path aliases and barrel files.
-- **Updates incrementally**: only files whose content changed are re-parsed (889 files index in about 1 s; after that, under 0.3 s). The cache lives in `.atlas/` and is git-ignored automatically.
-- **Answers in one call what usually takes many**:
+**On every prompt, a briefing.** Before Claude's first turn, Atlas works out where the prompt lands in your code and adds a short pre-read: the files and functions to start from (with the code of short ones), files that usually change together, the exact test command and relevant notes. It understands:
+
+- vague and precise prompts, in English or Portuguese ("a sessão do usuário expira cedo demais" finds `sessions.py`)
+- quoted error messages (found in the code and mapped to the function that raises them) and stack traces (Python, JS/TS, Go)
+- "I broke something in my last change": the uncommitted diff becomes the briefing
+- "add X": where the closest existing feature is registered, so nothing gets left out
+
+Small talk ("ok, continue", "valeu, pode dar push") gets nothing, so it never adds noise.
+
+**On every edit, a check.** After each Edit/Write, Atlas reports what the edit broke elsewhere: references left dangling by a rename or removal, call sites that no longer match a changed signature, invalid JSON, unbalanced braces.
+
+**Before "done", a completeness check.** When Claude is about to stop, Atlas re-checks the files it changed, and also compares a new feature with its closest existing sibling: *"New actionAlignMiddleLeft looks like existing actionAlignLeft. actionAlignLeft is also wired in actions/index.ts, App.contextMenu.tsx, locales/\*.json — actionAlignMiddleLeft isn't."* Claude fixes it or says it's intentional. It asks at most twice per session.
+
+**A graph of your repo** behind all of this: files, functions, classes, methods, types, imports and who-calls-what for TypeScript/JavaScript, Python, Go, Rust, Java, Kotlin, C#, Swift, PHP, Ruby, C/C++ and Markdown, including monorepo workspace packages, `tsconfig` aliases and barrel files, plus co-change history from git. Updates are incremental (889 files index in about 1 s, then under 0.3 s; a briefing takes about 0.7 s on that repo). The cache lives in `.atlas/`, git-ignored automatically.
+
+**Tools that answer in one call what usually takes many:**
 
 | Tool | Instead of |
 | --- | --- |
-| `atlas_context "<task>"` | 5–15 greps and file reads. Returns the relevant files and the code of the key functions within a token budget |
+| `atlas_context "<task>"` | 5–15 greps and file reads: relevant files and the code of the key functions within a token budget |
+| `atlas_check` | finding out after the fact that a change was incomplete: broken references, signature mismatches, missing wiring, co-changed files, tests to run |
 | `atlas_find` | grepping for a definition |
 | `atlas_symbol` | reading a 1,500-line file to see one function (comes with its callers and callees) |
 | `atlas_outline` | reading a file to learn its structure |
@@ -26,26 +40,37 @@ Needs Node.js 18+. No API key, no account, nothing leaves your machine.
 | `atlas_diff` | reading a whole diff: maps changes to functions, dependents and tests |
 | `atlas_map` | `ls -R` and opening READMEs |
 
-- **Remembers across sessions**: `atlas_note` saves decisions and gotchas on a file, symbol or the repo. They're shown at the start of every later session (and after compaction) and next to the code they describe, flagged when that code has changed since.
-- **Keeps sessions lean**: a short set of working rules at session start (explore with the graph, read narrowly, smallest change, no echoing files back, short replies), and a guard that intercepts the *first* whole-file read of a very large file (600+ lines) to suggest the outline. Reading it again goes through.
+**Memory across sessions**: `atlas_note` saves decisions and gotchas on a file, symbol or the repo, shown at every session start and next to the code they describe (flagged when that code changed since). Session start also lists the stack and the test/typecheck/lint commands.
 
 ## Measured
 
-On [excalidraw](https://github.com/excalidraw/excalidraw) (889 files), each task run in headless Claude Code with and without Atlas:
+**Finding the right code.** 39 prompts across flask, gin, excalidraw and a Next.js app: specific and vague, English and Portuguese, error messages, stack traces, and small talk that should get nothing (`eval/cases.json`):
 
-| Task | Without | With Atlas |
+| | 1.0 | 1.1 |
 | --- | --- | --- |
-| "What breaks if `mutateElement`'s signature changes?" | $0.254, 5 turns, 1,751 output tokens | **$0.221**, 4 turns, **938** output tokens |
-| Implement a new editor action end to end (mean of 3 runs each) | $0.772, 33 turns, 988k input, 10.6k output tokens | **$0.656**, 28 turns, **828k** input, **9.0k** output tokens |
+| Right file ranked first | 60% | **77%** |
+| Right files in the top 5 | 77% | **91%** |
+| Small talk correctly left alone | 2 of 4 | **4 of 4** |
 
-About 15–20% cheaper per task, with fewer turns and smaller, additive diffs. Results vary from run to run (one of the three Atlas runs cost $0.81), so treat these as indicative, not guaranteed.
+**End to end**, headless Claude Code on real repos, with and without Atlas 1.1. Bugs were planted in [gin](https://github.com/gin-gonic/gin) and each fix was checked with `go test`; every run, with and without Atlas, fixed its bug:
 
-Your savings depend on the repo and the task: biggest on large codebases, long sessions and "where/what/why" questions; smallest on tiny, well-named edits that one grep finds.
+| Task (prompt as given) | Without | With Atlas 1.1 |
+| --- | --- | --- |
+| "rotas com barra no final estão perdendo a barra quando o path é limpo, conserta" | $0.339, 10 turns | **$0.294**, 7 turns (−13%) |
+| "when a query param is repeated in the URL we get the wrong value back. fix it" | $0.357, 11.3 turns | **$0.335**, 10.7 turns (−6%) |
+| "quebrei alguma coisa na minha última mudança, os testes estão falhando. arruma" | $0.324, 8.7 turns | **$0.273**, 6.3 turns (−16%) |
+| excalidraw (889 files): "adiciona uma ação no menu de contexto pra trocar as cores de traço e de fundo" | $1.236, 43.5 turns | **$1.015**, 38 turns (−18%) |
+
+Means of 2–3 runs per cell; individual runs vary (one 1.1 run on the query-param task cost $0.365). In the excalidraw task both versions wired the new action in all five required places. With Atlas the action also got its own file and a Portuguese label. Earlier 1.0 measurements on excalidraw: −13% on an impact question, −15% on implementing an action.
+
+Gains are biggest on large codebases, vague prompts and "I broke it" prompts; smallest on tiny, well-named edits that one grep finds.
 
 ## Settings
 
 Environment variables:
 
+- `ATLAS_BRIEF=off` turns off the per-prompt briefing; `ATLAS_BRIEF_TOKENS=1600` sets its maximum size.
+- `ATLAS_CHECK=off` turns off the checks after edits and before finishing.
 - `ATLAS_READ_GUARD=off` turns off the large-file read guard; `ATLAS_READ_GUARD_LINES=1000` changes its threshold.
 - `ATLAS_RULES=off` drops the working rules from the session start; `ATLAS_SESSION=off` drops the whole session-start summary.
 - `ATLAS_ROOT=/path` indexes a different directory than the project root.
@@ -60,10 +85,11 @@ The same tools work from a terminal:
 node server/atlas.mjs map
 node server/atlas.mjs context "how are invoices emailed"
 node server/atlas.mjs refs '{"name":"sendInvoice","tests":true}'
+node server/atlas.mjs check
 ```
 
 ## How it works
 
-A single dependency-free Node script (`server/atlas.mjs`) that speaks MCP over stdio. It strips comments and strings, extracts symbols with language-aware rules, resolves imports (relative paths, aliases, workspace packages, Python modules, Go packages, Rust `crate::` paths), links identifier uses to definitions (member calls like `obj.method()` go to methods, `pkg.Func()` to the imported module), and ranks files with PageRank. `atlas_context` scores symbols against the task (BM25-style on names, paths, signatures and doc comments), spreads relevance along call edges and packs code within the budget.
+Two dependency-free Node modules. `server/atlas.mjs` speaks MCP over stdio: it strips comments and strings, extracts symbols with language-aware rules, resolves imports (relative paths, aliases, workspace packages, Python modules, Go packages, Rust `crate::` paths), links identifier uses to definitions (member calls like `obj.method()` go to methods, `pkg.Func()` to the imported module), and ranks files with PageRank. `server/brain.mjs` reads the prompt (Portuguese-to-code vocabulary, concept synonyms, stemming, stack frames, quoted strings, recency), scores symbols against the task (idf-weighted matches on names, paths, signatures, doc comments and function bodies, with a coverage bonus for files that match every concept), spreads relevance along call edges and abstains when nothing clearly matches. The checks compare each changed file with its version at HEAD.
 
 Tests: `node --test server/`.
