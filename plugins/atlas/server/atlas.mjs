@@ -12,6 +12,7 @@ import zlib from "node:zlib";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import * as brain from "./brain.mjs";
+import * as runner from "./runner.mjs";
 export { rankForPrompt, openAtlas, briefing } from "./brain.mjs";
 
 export const VERSION = "1.1.0";
@@ -1571,6 +1572,23 @@ export const TOOLS = [
     },
   },
   {
+    name: "atlas_test",
+    description:
+      "Run this project's own test, typecheck, lint or build command and get back only what matters: failing tests, errors with file:line and the enclosing function, and the summary (passing output is dropped; the full log is saved). Use it instead of running those commands with Bash: same result, a fraction of the tokens. Pass test files to run only those, and/or a test-name filter.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        what: { type: "string", enum: ["test", "typecheck", "lint", "build"], description: "Default test" },
+        files: { type: "array", items: { type: "string" }, description: "Test files or directories to run (default: the whole suite)" },
+        filter: { type: "string", description: "Only tests whose name matches" },
+      },
+    },
+    run(a, args) {
+      const res = runner.runCommand(a, args ?? {});
+      return a.track(runner.formatRun(res), []);
+    },
+  },
+  {
     name: "atlas_note",
     description:
       "Long-term project memory attached to the code graph. With text: save a decision, gotcha or convention on a file/symbol (or 'repo') so future sessions know it without re-discovering. Without text: list notes. remove: delete a note by id.",
@@ -1703,7 +1721,7 @@ const RULES = `Working rules (save tokens, stay consistent):
 - Reuse before writing: atlas_find for an existing helper first. Make the smallest change that works; no speculative abstractions.
 - Edit, don't rewrite: never echo whole files or unchanged code back. Keep replies short: what changed, why, how to verify.
 - Each prompt may come with an [atlas] briefing: start from it instead of searching again.
-- Before changing shared code run atlas_impact; run only the tests it lists. Before saying you're done, run atlas_check. Save durable decisions/gotchas with atlas_note.`;
+- Run tests/typecheck/lint with atlas_test (condensed output, full log kept), not Bash. Before changing shared code run atlas_impact; run only the tests it lists. Before saying you're done, run atlas_check. Save durable decisions/gotchas with atlas_note.`;
 
 function sessionStart() {
   const input = readStdin();
@@ -1784,7 +1802,7 @@ if (isMain) {
   else if (cmd === "--version") console.log(VERSION);
   else {
     try {
-      const PRIMARY = { map: "path", context: "task", find: "query", outline: "file", symbol: "name", refs: "name", impact: "target", diff: "base", note: "target", check: "files" };
+      const PRIMARY = { map: "path", context: "task", find: "query", outline: "file", symbol: "name", refs: "name", impact: "target", diff: "base", note: "target", check: "files", test: "what" };
       const key = PRIMARY[cmd.replace(/^atlas_/, "")] ?? "query";
       const args = json ? (json.trim().startsWith("{") ? JSON.parse(json) : { [key]: json }) : {};
       const t0 = Date.now();

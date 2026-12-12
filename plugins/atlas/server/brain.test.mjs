@@ -81,3 +81,23 @@ test("hooks: brief, post-edit and stop speak the Claude Code hook protocol", () 
   fs.rmSync(path.join(os.tmpdir(), `atlas-session-${sid}.json`), { force: true });
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("atlas_test: runs only the project's own commands and condenses the output", async () => {
+  const { commandFor, condense } = await import("./runner.mjs");
+  const dir = repo(FILES);
+  const a = openAtlas(dir);
+  assert.equal(commandFor(a, {}), "npm test");
+  assert.equal(commandFor(a, { what: "typecheck" }), "npm run typecheck");
+  assert.equal(commandFor(a, { files: ["src/billing/invoice.test.ts"] }), "npx vitest run src/billing/invoice.test.ts");
+  assert.throws(() => commandFor(a, { files: ["../etc/passwd"] }), /outside/);
+  assert.throws(() => commandFor(a, { filter: "x; rm -rf /" }), /filter/);
+  assert.throws(() => commandFor(a, { what: "deploy" }), /what must be/);
+  const raw = [...Array(200)].map((_, i) => ` ✓ passing test ${i}`).join("\n") + "\n FAIL  src/billing/invoice.test.ts > x\nAssertionError: expected 1 to be 2\n ❯ src/billing/invoice.ts:2:3\n\n Tests  1 failed | 200 passed\n";
+  const c = condense(a, raw, false);
+  assert.ok(c.shown < 15, `shown ${c.shown}`);
+  assert.match(c.text, /AssertionError/);
+  assert.match(c.text, /1 failed \| 200 passed/);
+  assert.match(c.text, /← sendInvoice/);
+  assert.doesNotMatch(c.text, /passing test 5\b/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

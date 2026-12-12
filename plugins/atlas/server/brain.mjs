@@ -596,6 +596,12 @@ export function testCommand(a, testFiles) {
       return c.cmds.test ? `${c.cmds.test} -- ${list}` : null;
   }
 }
+/** "Verify:" line pointing at atlas_test (condensed output) with the exact underlying command. */
+export function verifyLine(a, tests, cmd) {
+  const tc = conventions(a).cmds.typecheck;
+  const t = tests.length ? `atlas_test {"files":${JSON.stringify(tests.slice(0, 4))}}` : "atlas_test";
+  return `Verify: ${t} (runs \`${cmd}\`)${tc ? `, then atlas_test {"what":"typecheck"}` : ""}`;
+}
 export function conventionsLine(a) {
   const c = conventions(a);
   const parts = [];
@@ -675,7 +681,7 @@ export function briefing(a, prompt, { budget = 1600 } = {}) {
   if (co.length) out.push(`Usually changed together with ${files[0]}: ${co.map((c) => `${c.file} (${c.together}/${c.of} commits)`).join(", ")}`);
   const tests = relatedTests(a, files[0]);
   const cmd = testCommand(a, tests);
-  if (cmd) out.push(`Verify: ${cmd}${conventions(a).cmds.typecheck ? `; ${conventions(a).cmds.typecheck}` : ""}`);
+  if (cmd) out.push(verifyLine(a, tests, cmd));
   const notes = a.notes.filter((n) => files.includes(n.file) || n.target === "repo");
   if (notes.length) out.push("Notes:", ...notes.slice(-5).map((n) => A.noteLine(a, n)));
   let text = out.join("\n");
@@ -914,7 +920,7 @@ export function formatCheck(res, a, files) {
   if (res.check.length) out.push("Check:", ...res.check.map((x) => `  - ${x}`));
   const tests = [...new Set(files.flatMap((f) => (A.isTest(f) ? [f] : relatedTests(a, f))))];
   const cmd = testCommand(a, tests);
-  if (cmd) out.push(`Verify: ${cmd}${conventions(a).cmds.typecheck ? `; ${conventions(a).cmds.typecheck}` : ""}`);
+  if (cmd) out.push(verifyLine(a, tests, cmd));
   return out.join("\n");
 }
 
