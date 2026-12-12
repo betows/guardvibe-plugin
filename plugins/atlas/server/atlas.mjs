@@ -17,7 +17,7 @@ import * as memory from "./memory.mjs";
 import * as lib from "./lib.mjs";
 export { rankForPrompt, openAtlas, briefing } from "./brain.mjs";
 
-export const VERSION = "1.1.0";
+export const VERSION = "1.2.0";
 const MAX_BYTES = 800_000;
 const MAX_FILES = 40_000;
 export const IGNORE_DIRS = new Set([
@@ -1742,6 +1742,8 @@ const RULES = `Working rules (save tokens, stay consistent):
 - Each prompt may come with an [atlas] briefing: start from it instead of searching again.
 - Run tests/typecheck/lint with atlas_test (condensed output, full log kept), not Bash. Before changing shared code run atlas_impact; run only the tests it lists. Before saying you're done, run atlas_check. Using a library API you are not sure about in this version? atlas_lib reads the installed version. Save durable decisions/gotchas with atlas_note.`;
 
+const TERSE = `Terse mode (ATLAS_TERSE=on): answer in as few words as carry the meaning. No preamble, no recap of the question, no closing summary or offers. Lists over paragraphs; fragments are fine. Code: only the changed lines with file:line. Explanations only when asked or when something is risky.`;
+
 function sessionStart() {
   const input = readStdin();
   if (process.env.ATLAS_SESSION === "off") return;
@@ -1766,6 +1768,7 @@ function sessionStart() {
   const recent = memory.recentJournal(a, 3);
   if (recent.length) out.push("Recent sessions:", ...recent);
   if (process.env.ATLAS_RULES !== "off") out.push(RULES);
+  if (/^(on|1|true)$/i.test(process.env.ATLAS_TERSE ?? "")) out.push(TERSE);
   if (input.source === "compact") {
     try {
       out.push(fs.readFileSync(memory.handoffFile(a, input.session_id), "utf8"));
@@ -1826,6 +1829,7 @@ if (isMain) {
   else if (cmd === "post-edit") brain.hookPostEdit();
   else if (cmd === "stop-check") brain.hookStop();
   else if (cmd === "pre-compact") brain.hookPreCompact();
+  else if (cmd === "subagent") brain.hookSubagent();
   else if (cmd === "session-end") brain.hookSessionEnd();
   else if (cmd === "--version") console.log(VERSION);
   else {

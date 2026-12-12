@@ -1,6 +1,6 @@
 {
   "name": "atlas",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A code graph for Claude: understands large codebases without re-reading them, keeps project memory across sessions and trims token use on every task.",
   "author": { "name": "GuardVibe", "url": "https://guardvibe-app.vercel.app" },
   "homepage": "https://github.com/betows/guardvibe-plugin/tree/main/plugins/atlas",

@@ -1066,3 +1066,20 @@ export function hookSessionEnd() {
     fs.rmSync(stateFile(input.session_id), { force: true });
   } catch {}
 }
+
+/** PreToolUse(Agent|Task): give a subagent the same pre-read so it doesn't re-explore what the graph already knows. */
+export function hookSubagent() {
+  const input = readStdin();
+  if (process.env.ATLAS_BRIEF === "off" || process.env.ATLAS_SUBAGENT === "off") return;
+  const ti = input.tool_input ?? {};
+  const type = String(ti.subagent_type ?? "general-purpose");
+  if (typeof ti.prompt !== "string" || ti.prompt.length < 20 || ti.prompt.includes("[atlas] Pre-read")) return;
+  if (/^(fork|web-fetch|claude-code-guide|statusline-setup|output-style)/i.test(type)) return;
+  const a = hookAtlas(input, 5000);
+  if (!a) return;
+  const text = briefing(a, ti.prompt, { budget: +(process.env.ATLAS_SUBAGENT_TOKENS || 1200), sessionId: input.session_id });
+  if (!text) return;
+  const tools = "Atlas code-graph tools are available to you (atlas_context, atlas_find, atlas_symbol, atlas_refs, atlas_outline): prefer them to grep and whole-file reads.";
+  // no permissionDecision: the user's permission rules still apply to the call
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { ...ti, prompt: `${ti.prompt}\n\n${text}\n${tools}` } } }));
+}

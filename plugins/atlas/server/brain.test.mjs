@@ -168,3 +168,16 @@ test("security rules flag risky lines an edit adds, not old ones", () => {
   assert.ok(res.must.some((x) => /stripe-live/.test(x)));
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("subagents get the briefing; terse mode is opt-in", () => {
+  const dir = repo(FILES);
+  const run = (cmd, input, env = {}) => execFileSync("node", [ATLAS, cmd], { cwd: dir, env: { ...process.env, ...env }, input: JSON.stringify({ session_id: "sa", cwd: dir, ...input }) }).toString();
+  const out = JSON.parse(run("subagent", { tool_name: "Agent", tool_input: { subagent_type: "Explore", description: "x", prompt: "Find how invoices are sent and which function computes the amount." } }));
+  assert.equal(out.hookSpecificOutput.permissionDecision, undefined, "never bypasses permissions");
+  assert.match(out.hookSpecificOutput.updatedInput.prompt, /^Find how invoices are sent[\s\S]*src\/billing\/invoice\.ts/);
+  assert.equal(out.hookSpecificOutput.updatedInput.subagent_type, "Explore");
+  assert.equal(run("subagent", { tool_name: "Agent", tool_input: { subagent_type: "web-fetch", prompt: "Read https://example.com about invoices and summarise." } }), "");
+  assert.doesNotMatch(run("session-start", { source: "startup" }), /Terse mode/);
+  assert.match(run("session-start", { source: "startup" }, { ATLAS_TERSE: "on" }), /Terse mode/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

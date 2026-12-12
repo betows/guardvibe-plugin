@@ -20,8 +20,8 @@
     {
       "name": "atlas",
       "source": "./plugins/atlas",
-      "description": "Code graph for Claude: briefs Claude on every prompt, checks every edit for broken or incomplete changes, keeps project memory and cuts token use.",
-      "version": "1.1.0",
+      "description": "Code graph for Claude: briefs Claude on every prompt, checks every edit for broken, incomplete or insecure changes, condenses test output, reads installed library versions, keeps memory across compaction and cuts token use.",
+      "version": "1.2.0",
       "category": "productivity",
       "homepage": "https://github.com/betows/guardvibe-plugin/tree/main/plugins/atlas"
     }
