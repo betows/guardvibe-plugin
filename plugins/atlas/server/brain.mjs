@@ -7,6 +7,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import * as A from "./atlas.mjs";
 import * as M from "./memory.mjs";
+import { dependencies } from "./lib.mjs";
 
 export const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
 
@@ -683,6 +684,15 @@ export function briefing(a, prompt, { budget = 1600, sessionId } = {}) {
   const tests = relatedTests(a, files[0]);
   const cmd = testCommand(a, tests);
   if (cmd) out.push(verifyLine(a, tests, cmd));
+  // libraries named in the prompt: their installed version is one call away
+  try {
+    const low = norm(prompt).toLowerCase();
+    const named = dependencies(a).filter((d) => {
+      const short = d.name.toLowerCase().split("/").pop().replace(/^v\d+$/, "");
+      return short.length >= 4 && new RegExp(`(^|[^\\w-])${short.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^\\w-]|$)`).test(low);
+    });
+    if (named.length) out.push(`Installed versions: ${named.slice(0, 4).map((d) => `${d.name}@${d.version}`).join(", ")} — check their current API with atlas_lib before relying on memory.`);
+  } catch {}
   const past = M.journalFor(a, files.slice(0, 3), { exclude: sessionId });
   if (past.length) out.push("Earlier sessions in these files:", ...past);
   const notes = a.notes.filter((n) => files.includes(n.file) || n.target === "repo");

@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process";
 import * as brain from "./brain.mjs";
 import * as runner from "./runner.mjs";
 import * as memory from "./memory.mjs";
+import * as lib from "./lib.mjs";
 export { rankForPrompt, openAtlas, briefing } from "./brain.mjs";
 
 export const VERSION = "1.1.0";
@@ -1590,6 +1591,23 @@ export const TOOLS = [
     },
   },
   {
+    name: "atlas_lib",
+    description:
+      "Look up a dependency's API in the version installed in this project (node_modules .d.ts and bundled docs, Python virtualenv sources, Go module cache), offline. Use it before writing code against a library whose API may have changed since your training: returns matching declarations with their doc comments, and doc sections.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "What you need, e.g. 'cookies set options' or 'useRouter push'" },
+        package: { type: "string", description: "Package name (optional if the query names it)" },
+        budget: { type: "number", description: "Max tokens (default 3000)" },
+      },
+      required: ["query"],
+    },
+    run(a, args) {
+      return a.track(lib.libLookup(a, args ?? {}), []);
+    },
+  },
+  {
     name: "atlas_note",
     description:
       "Long-term project memory attached to the code graph. With text: save a decision, gotcha or convention on a file/symbol (or 'repo') so future sessions know it without re-discovering. Without text: list notes. remove: delete a note by id.",
@@ -1722,7 +1740,7 @@ const RULES = `Working rules (save tokens, stay consistent):
 - Reuse before writing: atlas_find for an existing helper first. Make the smallest change that works; no speculative abstractions.
 - Edit, don't rewrite: never echo whole files or unchanged code back. Keep replies short: what changed, why, how to verify.
 - Each prompt may come with an [atlas] briefing: start from it instead of searching again.
-- Run tests/typecheck/lint with atlas_test (condensed output, full log kept), not Bash. Before changing shared code run atlas_impact; run only the tests it lists. Before saying you're done, run atlas_check. Save durable decisions/gotchas with atlas_note.`;
+- Run tests/typecheck/lint with atlas_test (condensed output, full log kept), not Bash. Before changing shared code run atlas_impact; run only the tests it lists. Before saying you're done, run atlas_check. Using a library API you are not sure about in this version? atlas_lib reads the installed version. Save durable decisions/gotchas with atlas_note.`;
 
 function sessionStart() {
   const input = readStdin();
@@ -1812,7 +1830,7 @@ if (isMain) {
   else if (cmd === "--version") console.log(VERSION);
   else {
     try {
-      const PRIMARY = { map: "path", context: "task", find: "query", outline: "file", symbol: "name", refs: "name", impact: "target", diff: "base", note: "target", check: "files", test: "what" };
+      const PRIMARY = { map: "path", context: "task", find: "query", outline: "file", symbol: "name", refs: "name", impact: "target", diff: "base", note: "target", check: "files", test: "what", lib: "query" };
       const key = PRIMARY[cmd.replace(/^atlas_/, "")] ?? "query";
       const args = json ? (json.trim().startsWith("{") ? JSON.parse(json) : { [key]: json }) : {};
       const t0 = Date.now();

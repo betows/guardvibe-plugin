@@ -133,3 +133,19 @@ test("memory: hand-off before compaction and a journal recalled by later briefin
   assert.match(run("session-start", { source: "startup" }), /Recent sessions:/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("atlas_lib reads the installed version of a dependency", async () => {
+  const dir = repo({ ...FILES, "package.json": JSON.stringify({ dependencies: { "pay-sdk": "^2.0.0" } }) });
+  const pkg = path.join(dir, "node_modules/pay-sdk");
+  fs.mkdirSync(path.join(pkg, "docs"), { recursive: true });
+  fs.writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ name: "pay-sdk", version: "2.3.1" }));
+  fs.writeFileSync(path.join(pkg, "index.d.ts"), "/** Creates a refund. In v2 the amount is in cents. */\nexport declare function createRefund(chargeId: string, amountCents: number): Promise<Refund>;\nexport interface Refund { id: string }\n");
+  fs.writeFileSync(path.join(pkg, "docs/refunds.md"), "# Refunds\n\nCall `createRefund` with the amount in cents.\n");
+  const out = execFileSync("node", [ATLAS, "lib", JSON.stringify({ query: "pay-sdk refund amount" })], { cwd: dir }).toString();
+  assert.match(out, /pay-sdk@2\.3\.1 \(installed, node_modules\/pay-sdk\)/);
+  assert.match(out, /createRefund\(chargeId: string, amountCents: number\)/);
+  assert.match(out, /In v2 the amount is in cents/);
+  const a = openAtlas(dir);
+  assert.match(briefing(a, "the pay-sdk refund for an invoice uses the wrong amount"), /Installed versions: pay-sdk@2\.3\.1/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
