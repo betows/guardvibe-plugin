@@ -1,23 +1,194 @@
 [
-  {"repo":"flask","kind":"specific-en","prompt":"Blueprint url_prefix is ignored when registering a nested blueprint","expect":["src/flask/sansio/blueprints.py"]},
-  {"repo":"flask","kind":"vague-pt","prompt":"a sessão do usuário expira cedo demais, investiga","expect":["src/flask/sessions.py"]},
-  {"repo":"flask","kind":"specific-en","prompt":"jsonify sorts the keys of the response, I want to keep insertion order","expect":["src/flask/json/provider.py"]},
-  {"repo":"flask","kind":"vague-en","prompt":"how do teardown callbacks run after a request?","expect":["src/flask/ctx.py","src/flask/app.py"]},
-  {"repo":"flask","kind":"pt","prompt":"adicionar um comando novo na CLI do flask para listar as configurações","expect":["src/flask/cli.py"]},
-  {"repo":"flask","kind":"error","prompt":"I get \"Working outside of application context.\" when calling current_app in a thread","expect":["src/flask/globals.py"]},
-  {"repo":"flask","kind":"trace","prompt":"Traceback (most recent call last):\n  File \"/venv/lib/python3.12/site-packages/flask/app.py\", line 1511, in wsgi_app\n    response = self.full_dispatch_request()\n  File \"/venv/lib/python3.12/site-packages/flask/app.py\", line 919, in full_dispatch_request\n    rv = self.handle_user_exception(e)\nKeyError: 'user_id'","expect":["src/flask/app.py"]},
-  {"repo":"flask","kind":"vague-pt","prompt":"os templates não acham os arquivos estáticos","expect":["src/flask/templating.py","src/flask/helpers.py","src/flask/sansio/scaffold.py"]},
-  {"repo":"gin","kind":"specific-en","prompt":"route matching fails for paths with a trailing slash and a wildcard param","expect":["tree.go"]},
-  {"repo":"gin","kind":"pt","prompt":"o middleware de recuperação de panic não loga o stack trace","expect":["recovery.go"]},
-  {"repo":"gin","kind":"vague-en","prompt":"binding a JSON body into a struct ignores validation tags","expect":["binding/json.go","binding/default_validator.go"]},
-  {"repo":"gin","kind":"pt","prompt":"quero mudar o formato do log de acesso","expect":["logger.go"]},
-  {"repo":"gin","kind":"specific-en","prompt":"c.ShouldBindQuery doesn't fill slices from repeated query params","expect":["binding/query.go","binding/form_mapping.go","context.go"]},
-  {"repo":"excalidraw","kind":"vague-pt","prompt":"desfazer (ctrl+z) não volta o estado certo depois de mover elementos","expect":["packages/history/src/history.ts","packages/history/src/store.ts","packages/excalidraw/actions/actionHistory.tsx"]},
-  {"repo":"excalidraw","kind":"specific-en","prompt":"pasting an image from the clipboard creates an empty element","expect":["packages/excalidraw/clipboard.ts","packages/excalidraw/components/App.tsx"]},
-  {"repo":"excalidraw","kind":"vague-en","prompt":"exporting to PNG loses the dark background","expect":["packages/excalidraw/scene/export.ts","packages/excalidraw/data/index.ts"]},
-  {"repo":"excalidraw","kind":"pt","prompt":"adicionar um atalho de teclado para alinhar elementos à esquerda","expect":["packages/excalidraw/actions/actionAlign.tsx","packages/excalidraw/actions/shortcuts.ts"]},
-  {"repo":"excalidraw","kind":"specific-en","prompt":"library items lose their names after restore from local storage","expect":["packages/excalidraw/data/library.ts","packages/excalidraw/data/restore.ts"]},
-  {"repo":"flask","kind":"none","prompt":"obrigado! pode commitar e dar push","expect":[]},
-  {"repo":"gin","kind":"none","prompt":"what is 2 + 2?","expect":[]},
-  {"repo":"excalidraw","kind":"none","prompt":"ok, continue","expect":[]}
+ {
+  "repo": "flask",
+  "kind": "specific-en",
+  "prompt": "Blueprint url_prefix is ignored when registering a nested blueprint",
+  "expect": [
+   "src/flask/sansio/blueprints.py"
+  ]
+ },
+ {
+  "repo": "flask",
+  "kind": "vague-pt",
+  "prompt": "a sessão do usuário expira cedo demais, investiga",
+  "expect": [
+   "src/flask/sessions.py"
+  ]
+ },
+ {
+  "repo": "flask",
+  "kind": "specific-en",
+  "prompt": "jsonify sorts the keys of the response, I want to keep insertion order",
+  "expect": [
+   "src/flask/json/provider.py"
+  ]
+ },
+ {
+  "repo": "flask",
+  "kind": "vague-en",
+  "prompt": "how do teardown callbacks run after a request?",
+  "expect": [
+   "src/flask/ctx.py",
+   "src/flask/app.py"
+  ]
+ },
+ {
+  "repo": "flask",
+  "kind": "pt",
+  "prompt": "adicionar um comando novo na CLI do flask para listar as configurações",
+  "expect": [
+   "src/flask/cli.py"
+  ]
+ },
+ {
+  "repo": "flask",
+  "kind": "error",
+  "prompt": "I get \"Working outside of application context.\" when calling current_app in a thread",
+  "expect": [
+   "src/flask/globals.py"
+  ]
+ },
+ {
+  "repo": "flask",
+  "kind": "trace",
+  "prompt": "Traceback (most recent call last):\n  File \"/venv/lib/python3.12/site-packages/flask/app.py\", line 1511, in wsgi_app\n    response = self.full_dispatch_request()\n  File \"/venv/lib/python3.12/site-packages/flask/app.py\", line 919, in full_dispatch_request\n    rv = self.handle_user_exception(e)\nKeyError: 'user_id'",
+  "expect": [
+   "src/flask/app.py"
+  ]
+ },
+ {
+  "repo": "flask",
+  "kind": "vague-pt",
+  "prompt": "os templates não acham os arquivos estáticos",
+  "expect": [
+   "src/flask/templating.py",
+   "src/flask/helpers.py",
+   "src/flask/sansio/scaffold.py"
+  ]
+ },
+ {
+  "repo": "gin",
+  "kind": "specific-en",
+  "prompt": "route matching fails for paths with a trailing slash and a wildcard param",
+  "expect": [
+   "tree.go"
+  ]
+ },
+ {
+  "repo": "gin",
+  "kind": "pt",
+  "prompt": "o middleware de recuperação de panic não loga o stack trace",
+  "expect": [
+   "recovery.go"
+  ]
+ },
+ {
+  "repo": "gin",
+  "kind": "vague-en",
+  "prompt": "binding a JSON body into a struct ignores validation tags",
+  "expect": [
+   "binding/json.go",
+   "binding/default_validator.go"
+  ]
+ },
+ {
+  "repo": "gin",
+  "kind": "pt",
+  "prompt": "quero mudar o formato do log de acesso",
+  "expect": [
+   "logger.go"
+  ]
+ },
+ {
+  "repo": "gin",
+  "kind": "specific-en",
+  "prompt": "c.ShouldBindQuery doesn't fill slices from repeated query params",
+  "expect": [
+   "binding/query.go",
+   "binding/form_mapping.go",
+   "context.go"
+  ]
+ },
+ {
+  "repo": "excalidraw",
+  "kind": "vague-pt",
+  "prompt": "desfazer (ctrl+z) não volta o estado certo depois de mover elementos",
+  "expect": [
+   "packages/history/src/history.ts",
+   "packages/history/src/store.ts",
+   "packages/excalidraw/actions/actionHistory.tsx"
+  ]
+ },
+ {
+  "repo": "excalidraw",
+  "kind": "specific-en",
+  "prompt": "pasting an image from the clipboard creates an empty element",
+  "expect": [
+   "packages/excalidraw/clipboard.ts",
+   "packages/excalidraw/components/App.tsx"
+  ]
+ },
+ {
+  "repo": "excalidraw",
+  "kind": "vague-en",
+  "prompt": "exporting to PNG loses the dark background",
+  "expect": [
+   "packages/excalidraw/scene/export.ts",
+   "packages/excalidraw/data/index.ts"
+  ]
+ },
+ {
+  "repo": "excalidraw",
+  "kind": "pt",
+  "prompt": "adicionar um atalho de teclado para alinhar elementos à esquerda",
+  "expect": [
+   "packages/excalidraw/actions/actionAlign.tsx",
+   "packages/excalidraw/actions/shortcuts.ts"
+  ]
+ },
+ {
+  "repo": "excalidraw",
+  "kind": "specific-en",
+  "prompt": "library items lose their names after restore from local storage",
+  "expect": [
+   "packages/excalidraw/data/library.ts",
+   "packages/excalidraw/data/restore.ts"
+  ]
+ },
+ {
+  "repo": "flask",
+  "kind": "none",
+  "prompt": "obrigado! pode commitar e dar push",
+  "expect": []
+ },
+ {
+  "repo": "gin",
+  "kind": "none",
+  "prompt": "what is 2 + 2?",
+  "expect": []
+ },
+ {
+  "repo": "excalidraw",
+  "kind": "none",
+  "prompt": "ok, continue",
+  "expect": []
+ },
+ {
+  "repo": "gin",
+  "kind": "none",
+  "prompt": "sim, implementa tudo nessa ordem",
+  "expect": []
+ },
+ {
+  "repo": "excalidraw",
+  "kind": "none",
+  "prompt": "Is there anything else to improve the user experience? What are the best AI plugins doing recently? What if we bring things together",
+  "expect": []
+ },
+ {
+  "repo": "flask",
+  "kind": "none",
+  "prompt": "pode seguir com o plano que você sugeriu",
+  "expect": []
+ }
 ]

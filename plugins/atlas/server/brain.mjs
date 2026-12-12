@@ -47,7 +47,8 @@ const STOP_WORDS = new Set(
     "obrigado obrigada valeu beleza otimo otima legal show top blz vlw por favor pfv ok certo massa " +
     // meta / workflow words that are not about the code
     "commit commita commitar push pull merge rebase pr deploy continue continua continuar segue seguir proceed go next done finish " +
-    "terminal command run rodar roda executa executar"
+    "terminal command run rodar roda executa executar " +
+    "anything else related recently recent best together bring tudo nessa nesse dessa desse ordem plano sugeriu sugerido sugestao ideia ideias"
   ).split(/\s+/),
 );
 const META_ONLY = /^(?:\W|\d)*$/;
@@ -247,6 +248,10 @@ export function understand(a, prompt) {
     testIntent: /\b(tests?|testes?|spec|specs|testing|testar|unit test|coverage|cobertura)\b/.test(lower),
     docIntent: /\b(docs?|documenta\w*|readme|guide|guia)\b/.test(lower),
     addIntent: /\b(add|adding|create|new|implement\w*|support|adicion\w*|cria\w*|criar|novo|nova|novos|novas|implementa\w*|suport\w*|incluir|inclua)\b/.test(lower),
+    // "sim, implementa tudo", "pode seguir com o plano", "go ahead": refers to the conversation, not to code
+    followUp: /^\s*(sim|yes|yep|ok|okay|pode|podes|go ahead|continue|continua|segue|siga|manda|bora|faz|faca|do it|proceed|perfeito|otimo|beleza|certo|isso|exato|implementa tudo|implement (it|all|everything)|let'?s do it)\b/.test(lower),
+    // questions about ideas, tools or the world rather than this code
+    metaQuestion: /\b(anything else|something else|what (do|would) you (think|suggest|recommend)|what if we|any (other )?ideas?|brainstorm|best (ai|tools?|plugins?|practices?|libraries)|doing recently|these days|nowadays|trends?|o que (voce|vc) acha|alguma (outra )?ideia|mais alguma coisa|o que mais|ultimamente|hoje em dia|tendencias?|melhores (plugins?|ferramentas?|praticas?))\b/.test(lower),
     recentIntent: /\b(my|last|latest|recent|just) (change|changes|commit|edit|edits)\b|\bi (just )?(broke|changed)\b|\b(ultima|minha|minhas|ultimas) (mudanca|mudancas|alteracao|alteracoes|edicao|commit)\b|\bquebrei\b|\bo que (eu )?mudei\b|\bdepois que (eu )?(mudei|alterei)\b/.test(lower),
     fixIntent: /\b(fix|bug|broken|error|erro|fails?|failing|crash|consert\w*|corrig\w*|arrum\w*|quebr\w*|falh\w*|nao funciona|doesn'?t work|not working)\b/.test(lower),
   };
@@ -401,7 +406,13 @@ export function rankForPrompt(a, prompt, { maxFiles = 8 } = {}) {
   const syms = [...symScore].sort((x, y) => y[1] - x[1]).map(([id, sc]) => ({ s: g.syms[id], sc, why: why.get(id) }));
   const top = fileScore.get(files[0]) ?? 0;
   const second = fileScore.get(files[1]) ?? 0;
-  const confident = u.frames.length > 0 || stringHits.length > 0 || u.ids.size > 0 || mode === "recent" || (primary.length > 0 && top >= 9);
+  // how much of the prompt the best file actually explains: a question about the world in general
+  // ("what are the best AI plugins doing?") matches one or two words of many and should get nothing
+  const topCov = primary.length ? [...(covered.get(files[0]) ?? [])].reduce((t, k) => t + idf(k), 0) / totalIdf : 0;
+  const strong = u.frames.length > 0 || stringHits.length > 0 || u.ids.size > 0;
+  const followUp = u.followUp && primary.length <= 2;
+  const meta = u.metaQuestion && !strong && !(topCov >= 0.6 && top >= 40);
+  const confident = strong || (!followUp && !meta && (mode === "recent" || (primary.length > 0 && top >= 9)));
   return {
     u,
     mode,
@@ -411,6 +422,7 @@ export function rankForPrompt(a, prompt, { maxFiles = 8 } = {}) {
     stringHits,
     recent,
     abstain: !confident || !files.length,
+    topCov,
     dominance: second ? top / second : 9,
   };
 }
