@@ -6,10 +6,26 @@
         "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/server/atlas.mjs\" session-start", "timeout": 40 }]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/server/atlas.mjs\" brief", "timeout": 15 }]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Read",
         "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/server/atlas.mjs\" read-guard", "timeout": 10 }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/server/atlas.mjs\" post-edit", "timeout": 15 }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/server/atlas.mjs\" stop-check", "timeout": 20 }]
       }
     ]
   }

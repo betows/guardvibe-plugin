@@ -1,0 +1,83 @@
+// node --test plugins/atlas/server
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { openAtlas, rankForPrompt, analyzeChanges, briefing, conventions } from "./brain.mjs";
+
+const ATLAS = new URL("./atlas.mjs", import.meta.url).pathname;
+const git = (dir, ...args) => execFileSync("git", args, { cwd: dir, stdio: ["ignore", "pipe", "ignore"] }).toString();
+
+function repo(files) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "atlas-brain-"));
+  git(dir, "init", "-q");
+  for (const [f, src] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), src);
+  }
+  git(dir, "add", "-A");
+  git(dir, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init");
+  return dir;
+}
+const FILES = {
+  "package.json": JSON.stringify({ scripts: { test: "vitest run", typecheck: "tsc --noEmit" }, devDependencies: { vitest: "1", typescript: "5" } }),
+  "src/auth/session.ts": "/** Session cookie lifetime. */\nexport const SESSION_TTL = 3600;\nexport function createSession(userId: string) {\n  return { userId, expires: Date.now() + SESSION_TTL };\n}\n",
+  "src/billing/invoice.ts": 'export function sendInvoice(orgId: string, amount: number) {\n  if (!orgId) throw new Error("Invoice has no organization");\n  return amount;\n}\n',
+  "src/billing/invoice.test.ts": 'import { sendInvoice } from "./invoice";\ntest("x", () => sendInvoice("o", 1));\n',
+  "src/api.ts": 'import { sendInvoice } from "./billing/invoice";\nimport { createSession } from "./auth/session";\nexport function handle() {\n  createSession("u");\n  return sendInvoice("o", 2);\n}\n',
+  "src/actions.ts": "export function actionDeleteUser(id: string) {\n  return id;\n}\n",
+  "src/registry.ts": 'import { actionDeleteUser } from "./actions";\nexport const ACTIONS = [actionDeleteUser];\n',
+  "locales/en.json": '{ "deleteUser": "Delete user" }\n',
+};
+
+test("ranks Portuguese, vague and error-message prompts; abstains on chit-chat", () => {
+  const dir = repo(FILES);
+  const a = openAtlas(dir);
+  assert.equal(rankForPrompt(a, "a sessão do usuário expira cedo demais").files[0], "src/auth/session.ts");
+  assert.equal(rankForPrompt(a, 'I get "Invoice has no organization" when paying').files[0], "src/billing/invoice.ts");
+  assert.equal(rankForPrompt(a, "invoice emails").files[0], "src/billing/invoice.ts", "tests rank below the code they test");
+  for (const p of ["obrigado! pode commitar e dar push", "ok, continue", "what is 2 + 2?"]) assert.ok(rankForPrompt(a, p).abstain, p);
+  assert.match(briefing(a, "sendInvoice charges twice"), /src\/billing\/invoice\.ts/);
+  assert.match(briefing(a, "sendInvoice charges twice"), /npx vitest run src\/billing\/invoice\.test\.ts/);
+  assert.equal(conventions(a).runner, "vitest");
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("finds dangling references, signature mismatches, bad JSON and missing wiring", () => {
+  const dir = repo(FILES);
+  const w = (f, s) => fs.writeFileSync(path.join(dir, f), s);
+  w("src/auth/session.ts", "export const SESSION_TTL = 3600;\nexport function startSession(userId: string) {\n  return userId;\n}\n");
+  w("src/billing/invoice.ts", "export function sendInvoice(orgId: string, amount: number, currency: string) {\n  return amount;\n}\n");
+  w("src/actions.ts", "export function actionDeleteUser(id: string) {\n  return id;\n}\nexport function actionDeleteOrg(id: string) {\n  return id;\n}\n");
+  w("locales/en.json", '{ "deleteUser": "Delete user", }\n');
+  const a = openAtlas(dir);
+  const res = analyzeChanges(a, ["src/auth/session.ts", "src/billing/invoice.ts", "src/actions.ts", "locales/en.json"]);
+  const all = res.must.join("\n");
+  assert.match(all, /createSession was removed\/renamed .* still used at .*src\/api\.ts:4/);
+  assert.match(all, /sendInvoice\(2 → 3 params\) .*src\/api\.ts:5 \(2 args\)/);
+  assert.match(all, /locales\/en\.json is not valid JSON/);
+  assert.match(res.check.join("\n"), /actionDeleteOrg looks like existing actionDeleteUser .*src\/registry\.ts.*locales\/en\.json/);
+  const out = execFileSync("node", [ATLAS, "check"], { cwd: dir }).toString();
+  assert.match(out, /Must fix:/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("hooks: brief, post-edit and stop speak the Claude Code hook protocol", () => {
+  const dir = repo(FILES);
+  const sid = `t${process.pid}`;
+  const run = (cmd, input) => execFileSync("node", [ATLAS, cmd], { cwd: dir, input: JSON.stringify({ session_id: sid, cwd: dir, ...input }) }).toString();
+  const brief = JSON.parse(run("brief", { prompt: "the invoice amount is wrong" }));
+  assert.equal(brief.hookSpecificOutput.hookEventName, "UserPromptSubmit");
+  assert.match(brief.hookSpecificOutput.additionalContext, /src\/billing\/invoice\.ts/);
+  assert.equal(run("brief", { prompt: "valeu!" }), "");
+  fs.writeFileSync(path.join(dir, "src/auth/session.ts"), "export const SESSION_TTL = 1;\n");
+  const post = JSON.parse(run("post-edit", { tool_name: "Edit", tool_input: { file_path: path.join(dir, "src/auth/session.ts") } }));
+  assert.match(post.hookSpecificOutput.additionalContext, /createSession was removed/);
+  const stop = JSON.parse(run("stop-check", {}));
+  assert.equal(stop.decision, "block");
+  assert.equal(run("stop-check", { stop_hook_active: true }), "");
+  fs.rmSync(path.join(os.tmpdir(), `atlas-session-${sid}.json`), { force: true });
+  fs.rmSync(dir, { recursive: true, force: true });
+});

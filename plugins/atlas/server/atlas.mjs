@@ -11,17 +11,19 @@ import path from "node:path";
 import zlib from "node:zlib";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
+import * as brain from "./brain.mjs";
+export { rankForPrompt, openAtlas, briefing } from "./brain.mjs";
 
-const VERSION = "1.0.0";
+export const VERSION = "1.1.0";
 const MAX_BYTES = 800_000;
 const MAX_FILES = 40_000;
-const IGNORE_DIRS = new Set([
+export const IGNORE_DIRS = new Set([
   "node_modules", ".git", ".hg", ".svn", ".next", ".nuxt", ".svelte-kit", ".turbo", ".cache", ".parcel-cache",
   "dist", "build", "out", "target", "vendor", "coverage", ".venv", "venv", "env", "__pycache__", ".mypy_cache",
   ".pytest_cache", ".atlas", ".vercel", ".output", "bower_components", "Pods", ".gradle", ".idea", "obj",
   ".terraform", "storybook-static", ".expo", "DerivedData",
 ]);
-const EXT = {
+export const EXT = {
   ts: "ts", tsx: "ts", mts: "ts", cts: "ts", js: "js", jsx: "js", mjs: "js", cjs: "js", vue: "js", svelte: "js",
   astro: "js", py: "py", pyi: "py", go: "go", rs: "rs", java: "java", kt: "kt", kts: "kt", scala: "scala",
   cs: "cs", swift: "swift", dart: "dart", php: "php", rb: "rb", c: "c", h: "c", cc: "c", cpp: "c", cxx: "c",
@@ -30,8 +32,8 @@ const EXT = {
 const FAMILY = { ts: "js", js: "js" };
 const fam = (l) => FAMILY[l] ?? l;
 const PKG_LANGS = new Set(["go", "java", "kt", "scala", "cs", "swift", "dart", "c", "rb", "php"]);
-const CLASSY = new Set(["class", "interface", "struct", "trait", "impl", "object", "enum", "module", "namespace", "protocol", "extension", "record"]);
-const KEYWORDS = new Set(
+export const CLASSY = new Set(["class", "interface", "struct", "trait", "impl", "object", "enum", "module", "namespace", "protocol", "extension", "record"]);
+export const KEYWORDS = new Set(
   ("if else for while do switch case break continue return function class const let var new delete typeof instanceof void " +
     "this super import export from default try catch finally throw async await yield static public private protected " +
     "readonly abstract interface type enum extends implements in of as is null undefined true false def self None True False " +
@@ -48,15 +50,15 @@ const KEYWORDS = new Set(
 );
 
 // ---------------------------------------------------------------------------- utils
-const sha = (s) => crypto.createHash("sha1").update(s).digest("hex").slice(0, 16);
-const tok = (s) => Math.ceil(s.length / 3.6);
-const fmtN = (n) => n.toLocaleString("en-US");
-const lineOf = (s) => s.replace(/\s+/g, " ").trim();
-const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
-const ext = (f) => f.slice(f.lastIndexOf(".") + 1).toLowerCase();
-const dirOf = (f) => (f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "");
-const indentOf = (s) => s.match(/^\s*/)[0].replace(/\t/g, "    ").length;
-const isTest = (f) => /(^|\/)(__tests__|tests?|spec|e2e)\/|[._-](test|spec)\.[a-z]+$|_test\.go$|(^|\/)test_[^/]*\.py$/i.test(f);
+export const sha = (s) => crypto.createHash("sha1").update(s).digest("hex").slice(0, 16);
+export const tok = (s) => Math.ceil(s.length / 3.6);
+export const fmtN = (n) => n.toLocaleString("en-US");
+export const lineOf = (s) => s.replace(/\s+/g, " ").trim();
+export const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+export const ext = (f) => f.slice(f.lastIndexOf(".") + 1).toLowerCase();
+export const dirOf = (f) => (f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "");
+export const indentOf = (s) => s.match(/^\s*/)[0].replace(/\t/g, "    ").length;
+export const isTest = (f) => /(^|\/)(__tests__|tests?|spec|e2e)\/|[._-](test|spec)\.[a-z]+$|_test\.go$|(^|\/)test_[^/]*\.py$/i.test(f);
 
 export function splitIdent(name) {
   return name
@@ -73,7 +75,7 @@ export function stem(w) {
   if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) return w.slice(0, -1);
   return w;
 }
-const STOP = new Set(
+export const STOP = new Set(
   "the and for with that this from into when then what where which how why does should would could will can make add use using fix bug code file files function functions change update new get set all any are was were has have not but our your their its also just like want need some only more most very app".split(
     " ",
   ),
@@ -537,7 +539,7 @@ function walk(root) {
   go(root, "");
   return out;
 }
-function listFiles(root) {
+export function listFiles(root) {
   let files;
   try {
     const out = execFileSync("git", ["ls-files", "-z", "-co", "--exclude-standard"], {
@@ -555,7 +557,7 @@ function listFiles(root) {
     .slice(0, MAX_FILES);
 }
 
-class Atlas {
+export class Atlas {
   constructor(root) {
     this.root = root;
     this.dir = path.join(root, ".atlas");
@@ -683,7 +685,7 @@ class Atlas {
 }
 
 // ---------------------------------------------------------------------------- graph
-function readJsonc(file) {
+export function readJsonc(file) {
   try {
     const t = fs
       .readFileSync(file, "utf8")
@@ -1006,7 +1008,7 @@ export function buildGraph(root, files, pkgJsons = []) {
 }
 
 // ---------------------------------------------------------------------------- queries
-const KIND_W = { function: 1, method: 0.95, class: 1, struct: 1, interface: 0.85, trait: 0.9, type: 0.8, enum: 0.8, module: 0.7, const: 0.6, macro: 0.7, section: 0.45, object: 0.9, record: 0.9, protocol: 0.85 };
+export const KIND_W = { function: 1, method: 0.95, class: 1, struct: 1, interface: 0.85, trait: 0.9, type: 0.8, enum: 0.8, module: 0.7, const: 0.6, macro: 0.7, section: 0.45, object: 0.9, record: 0.9, protocol: 0.85 };
 const short = (k) => ({ function: "fn", method: "method", class: "class", interface: "iface", type: "type", const: "const", section: "doc", struct: "struct", enum: "enum" })[k] ?? k;
 
 function symLabel(g, s, withSig = true) {
@@ -1014,7 +1016,7 @@ function symLabel(g, s, withSig = true) {
   const loc = `${s.file}:${s.line}${s.end > s.line ? "-" + s.end : ""}`;
   return `${short(s.kind)} ${s.qname}  ${loc}${refs ? `  (${refs} refs)` : ""}${withSig && s.sig && s.kind !== "section" ? `\n    ${s.sig}` : ""}`;
 }
-function normPath(a, p) {
+export function normPath(a, p) {
   if (!p) return p;
   let r = p.replace(/\\/g, "/");
   if (path.isAbsolute(r)) r = path.relative(a.root, r).replace(/\\/g, "/");
@@ -1030,7 +1032,7 @@ function normPath(a, p) {
   return null;
 }
 
-function resolveSymbols(a, q, file) {
+export function resolveSymbols(a, q, file) {
   const g = a.graph;
   q = String(q ?? "").trim();
   const loc = /^(.+?):(\d+)$/.exec(q);
@@ -1060,7 +1062,7 @@ function resolveSymbols(a, q, file) {
   return [...c].sort((x, y) => free(x) - free(y) || (g.callers.get(y.id)?.length ?? 0) - (g.callers.get(x.id)?.length ?? 0) || +y.exp - +x.exp);
 }
 
-function codeOf(a, s, maxLines) {
+export function codeOf(a, s, maxLines) {
   const src = a.source(s.file);
   const doc = [];
   for (let l = s.line - 2; l >= 0 && doc.length < 10; l--) {
@@ -1077,12 +1079,12 @@ function codeOf(a, s, maxLines) {
   const tail = maxLines - head;
   return { text: [...ded.slice(0, head), `  … ${ded.length - maxLines} lines omitted (atlas_symbol with max_lines, or Read ${s.file} offset=${s.line + head - doc.length})`, ...ded.slice(-tail)].join("\n"), cut: ded.length - maxLines };
 }
-const LANG_TAG = { ts: "ts", js: "js", py: "python", go: "go", rs: "rust", java: "java", kt: "kotlin", cs: "csharp", swift: "swift", php: "php", rb: "ruby", c: "c", md: "md", scala: "scala", dart: "dart" };
+export const LANG_TAG = { ts: "ts", js: "js", py: "python", go: "go", rs: "rust", java: "java", kt: "kotlin", cs: "csharp", swift: "swift", php: "php", rb: "ruby", c: "c", md: "md", scala: "scala", dart: "dart" };
 
 function notesFor(a, keys) {
   return a.notes.filter((n) => keys.some((k) => k && (n.target === k || n.file === k)));
 }
-function noteLine(a, n) {
+export function noteLine(a, n) {
   const stale = n.file && a.files[n.file] && n.hash && a.files[n.file].h !== n.hash ? " (file changed since)" : "";
   return `- [${n.target}] ${n.text}  — ${n.at.slice(0, 10)}${stale}`;
 }
@@ -1161,58 +1163,26 @@ export const TOOLS = [
     run(a, { task, budget = 4000 }) {
       const g = a.graph;
       budget = Math.max(800, Math.min(+budget || 4000, 30000));
-      const ts = terms(task);
-      const literal = new Set((task.match(/[A-Za-z_$][\w$]{2,}/g) ?? []).filter((w) => g.byName.has(w) && !STOP.has(w.toLowerCase())));
       const pathMention = (task.match(/[\w./-]+\.[a-z]{1,5}\b/g) ?? []).map((p) => { try { return normPath(a, p); } catch { return null; } }).filter(Boolean);
-      if (!ts.length && !literal.size && !pathMention.length) throw new Error("Describe the task with a few concrete words (feature, error message, function or file names).");
-      const live = g.syms.filter((s) => !s.hidden);
-      const toks = new Map();
-      const df = new Map(ts.map((t) => [t, 0]));
-      for (const s of live) {
-        const name = new Set(splitIdent(s.name).map(stem));
-        const p = new Set(splitIdent(s.file.replace(/\.[^.]+$/, "")).map(stem));
-        const doc = new Set(splitIdent(`${s.doc} ${s.sig} ${s.parentName ?? ""}`).map(stem));
-        toks.set(s.id, { name, p, doc });
-        for (const t of ts) if (name.has(t) || p.has(t) || doc.has(t)) df.set(t, df.get(t) + 1);
-      }
-      const idf = (t) => Math.log(1 + live.length / (1 + df.get(t)));
-      const score = new Map();
-      for (const s of live) {
-        const { name, p, doc } = toks.get(s.id);
-        let sc = 0;
-        let hits = 0;
-        for (const t of ts) {
-          const w = (name.has(t) ? 3 : 0) + (p.has(t) ? 1.2 : 0) + (doc.has(t) ? 1 : 0);
-          if (w) hits++;
-          sc += w * idf(t);
-        }
-        if (hits > 1) sc *= 1 + 0.35 * (hits - 1);
-        if (literal.has(s.name)) sc += 25;
-        if (pathMention.includes(s.file)) sc += 8;
-        if (!sc) continue;
-        sc *= KIND_W[s.kind] ?? 0.7;
-        if (isTest(s.file)) sc *= 0.5;
-        sc += 0.4 * Math.log1p(g.callers.get(s.id)?.length ?? 0);
-        score.set(s.id, sc);
-      }
-      // spread along the graph
-      const seeds = [...score].sort((x, y) => y[1] - x[1]).slice(0, 15);
-      for (const [id, sc] of seeds) {
-        for (const c of g.callees.get(id) ?? []) score.set(c, (score.get(c) ?? 0) + sc * 0.3);
-        for (const r of (g.callers.get(id) ?? []).slice(0, 30)) if (r.from != null) score.set(r.from, (score.get(r.from) ?? 0) + sc * 0.2);
-      }
-      const ranked = [...score].sort((x, y) => y[1] - x[1]).map(([id, sc]) => ({ s: g.syms[id], sc }));
-      if (!ranked.length) return a.track(`Nothing in the index matches "${task}". Try atlas_find with a likely name, or atlas_map.`, []);
-      const fileScore = new Map();
-      for (const { s, sc } of ranked.slice(0, 60)) fileScore.set(s.file, (fileScore.get(s.file) ?? 0) + sc);
-      for (const f of pathMention) fileScore.set(f, (fileScore.get(f) ?? 0) + 50);
-      const topFiles = [...fileScore].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([f]) => f);
-      const out = [`Task terms: ${[...literal, ...ts].join(", ")}`, `Relevant files:`];
+      const r = brain.rankForPrompt(a, task, { maxFiles: 8 });
+      const topFiles = [...new Set([...pathMention, ...r.files])].slice(0, 8);
+      if (!topFiles.length) return a.track(`Nothing in the index matches "${task}". Try atlas_find with a likely name, or atlas_map.`, []);
+      const inTop = new Set(topFiles);
+      const ranked = [...r.syms.filter((x) => inTop.has(x.s.file)), ...r.syms.filter((x) => !inTop.has(x.s.file))];
+      const understood = [...r.u.ids, ...[...r.u.terms].filter(([, w]) => w >= 1).map(([k]) => k)];
+      const out = [`Understood as: ${understood.join(", ") || "(recent work)"}${r.mode === "recent" ? " — vague request, so ranked by what changed recently" : ""}`];
+      if (r.u.frames.length) out.push(`Stack trace: ${r.u.frames.slice(0, 5).map((f) => { const s = f.line ? g.enclosing(f.file, f.line) : null; return `${f.file}:${f.line}${s ? ` (${s.qname})` : ""}`; }).join(" → ")}`);
+      for (const h of r.stringHits.slice(0, 3)) { const s = g.enclosing(h.file, h.line); out.push(`"${cut(h.text, 60)}" found at ${h.file}:${h.line}${s ? ` in ${s.qname}` : ""}`); }
+      out.push("Relevant files:");
       for (const f of topFiles) {
-        const best = ranked.filter((r) => r.s.file === f).slice(0, 4).map((r) => r.s.qname);
-        out.push(`  ${f} (${a.files[f].lines} lines) — ${best.join(", ")}`);
+        const best = ranked.filter((x) => x.s.file === f && x.s.kind !== "section").slice(0, 4).map((x) => x.s.qname);
+        out.push(`  ${f} (${a.files[f].lines} lines)${best.length ? " — " + best.join(", ") : ""}`);
       }
-      const notes = a.notes.filter((n) => topFiles.includes(n.file) || ranked.slice(0, 20).some((r) => r.s.qname === n.target));
+      const co = brain.coChanged(a, topFiles[0]).filter((c) => !inTop.has(c.file)).slice(0, 4);
+      if (co.length) out.push(`Usually changed together with ${topFiles[0]}: ${co.map((c) => `${c.file} (${c.together}/${c.of})`).join(", ")}`);
+      const tcmd = brain.testCommand(a, brain.relatedTests(a, topFiles[0]));
+      if (tcmd) out.push(`Verify with: ${tcmd}`);
+      const notes = a.notes.filter((n) => topFiles.includes(n.file) || ranked.slice(0, 20).some((x) => x.s.qname === n.target));
       if (notes.length) out.push("Notes:", ...notes.slice(0, 6).map((n) => noteLine(a, n)));
       out.push("Key code:");
       let used = tok(out.join("\n"));
@@ -1582,6 +1552,25 @@ export const TOOLS = [
     },
   },
   {
+    name: "atlas_check",
+    description:
+      "Check your changes before saying you're done: references to removed/renamed symbols, call sites that no longer match a changed signature, invalid JSON, unbalanced braces, places where a similar existing feature is wired but the new one isn't, files that usually change together, and the exact tests to run. Defaults to the files changed vs HEAD.",
+    inputSchema: { type: "object", properties: { files: { description: "Files to check (default: everything changed vs HEAD)", type: "array", items: { type: "string" } } } },
+    run(a, { files }) {
+      let list = Array.isArray(files) ? files : typeof files === "string" ? files.split(/[\s,]+/) : null;
+      if (!list || !list.length) {
+        const st = execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: a.root }).toString();
+        list = st.split("\n").map((l) => l.slice(3).trim().replace(/^.* -> /, "").replace(/^"|"$/g, "")).filter(Boolean);
+      }
+      list = list.map((f) => normPath(a, f) ?? f).filter((f) => fs.existsSync(path.join(a.root, f)));
+      if (!list.length) return "No changed files to check.";
+      const res = brain.analyzeChanges(a, list);
+      const body = brain.formatCheck(res, a, list);
+      const head = res.must.length || res.check.length ? `Checked ${list.length} file(s).` : `Checked ${list.length} file(s): no broken references, signature mismatches or missing wiring found.`;
+      return a.track(`${head}\n${body}`.trim(), list);
+    },
+  },
+  {
     name: "atlas_note",
     description:
       "Long-term project memory attached to the code graph. With text: save a decision, gotcha or convention on a file/symbol (or 'repo') so future sessions know it without re-discovering. Without text: list notes. remove: delete a note by id.",
@@ -1713,7 +1702,8 @@ const RULES = `Working rules (save tokens, stay consistent):
 - Adding something like an existing feature (action, route, command, field)? atlas_refs on the existing one lists every place it is wired (registry, types, shortcuts, UI, i18n) in one call.
 - Reuse before writing: atlas_find for an existing helper first. Make the smallest change that works; no speculative abstractions.
 - Edit, don't rewrite: never echo whole files or unchanged code back. Keep replies short: what changed, why, how to verify.
-- Before changing shared code run atlas_impact; run only the tests it lists. Save durable decisions/gotchas with atlas_note.`;
+- Each prompt may come with an [atlas] briefing: start from it instead of searching again.
+- Before changing shared code run atlas_impact; run only the tests it lists. Before saying you're done, run atlas_check. Save durable decisions/gotchas with atlas_note.`;
 
 function sessionStart() {
   const input = readStdin();
@@ -1733,6 +1723,8 @@ function sessionStart() {
   const out = [
     `[atlas] Code graph of ${path.basename(root)}: ${fmtN(n)} files, ${fmtN(nsym)} symbols${a.partial ? " (still indexing; tools finish it on first call)" : ""}. Key files: ${key.join(", ")}.`,
   ];
+  const conv = brain.conventionsLine(a);
+  if (conv) out.push(`Project: ${conv}.`);
   if (a.notes.length) out.push(`Project notes from earlier sessions:`, ...a.notes.slice(-12).map((x) => noteLine(a, x)));
   if (process.env.ATLAS_RULES !== "off") out.push(RULES);
   process.stdout.write(out.join("\n") + "\n");
@@ -1786,10 +1778,13 @@ if (isMain) {
   if (!cmd || cmd === "serve") serve();
   else if (cmd === "session-start") sessionStart();
   else if (cmd === "read-guard") readGuard();
+  else if (cmd === "brief") brain.hookBrief();
+  else if (cmd === "post-edit") brain.hookPostEdit();
+  else if (cmd === "stop-check") brain.hookStop();
   else if (cmd === "--version") console.log(VERSION);
   else {
     try {
-      const PRIMARY = { map: "path", context: "task", find: "query", outline: "file", symbol: "name", refs: "name", impact: "target", diff: "base", note: "target" };
+      const PRIMARY = { map: "path", context: "task", find: "query", outline: "file", symbol: "name", refs: "name", impact: "target", diff: "base", note: "target", check: "files" };
       const key = PRIMARY[cmd.replace(/^atlas_/, "")] ?? "query";
       const args = json ? (json.trim().startsWith("{") ? JSON.parse(json) : { [key]: json }) : {};
       const t0 = Date.now();
