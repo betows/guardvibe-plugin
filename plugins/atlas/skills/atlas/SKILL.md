@@ -32,7 +32,7 @@ Atlas keeps a graph of this repository (files, functions, classes, imports, who 
 
 ## Settings (environment variables)
 
-- `ATLAS_BRIEF=off`: no per-prompt briefing (`ATLAS_BRIEF_TOKENS` sets its size, default 900).
+- `ATLAS_BRIEF=off`: no per-prompt briefing (`ATLAS_BRIEF_TOKENS` sets its size, default 1600).
 - `ATLAS_CHECK=off`: no checks after edits or before finishing.
 - `ATLAS_READ_GUARD=off`: don't intercept the first whole-file Read of large files (default threshold 600 lines, `ATLAS_READ_GUARD_LINES`).
 - `ATLAS_RULES=off`: don't add the working rules at session start.

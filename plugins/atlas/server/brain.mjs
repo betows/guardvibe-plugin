@@ -595,7 +595,7 @@ export function conventionsLine(a) {
 }
 
 // ---------------------------------------------------------------------------- briefing (UserPromptSubmit)
-export function briefing(a, prompt, { budget = 900 } = {}) {
+export function briefing(a, prompt, { budget = 1600 } = {}) {
   const r = rankForPrompt(a, prompt);
   if (r.abstain) return "";
   const g = a.graph;
@@ -629,11 +629,22 @@ export function briefing(a, prompt, { budget = 900 } = {}) {
     out.push("Start here:");
     for (const x of startSyms) out.push(`  ${x.s.file}:${x.s.line}  ${A.cut(x.s.sig || x.s.qname, 150)}${x.why ? `   ← ${x.why}` : ""}`);
   }
-  // include the code of a clearly dominant, short symbol: saves a round trip
-  const lead = startSyms[0]?.s;
-  if (lead && !out.some((l) => l.startsWith("Uncommitted changes (")) && (r.dominance >= 1.6 || r.u.frames.length || r.stringHits.length) && lead.end - lead.line <= 45 && !A.CLASSY.has(lead.kind)) {
-    const { text } = A.codeOf(a, lead, 50);
-    out.push(`${lead.file}:${lead.line}\n\`\`\`${A.LANG_TAG[a.files[lead.file].lang] ?? ""}\n${text}\n\`\`\``);
+  // include code so the agent can often act without another read: the lead symbol when it clearly
+  // dominates (up to 45 lines), plus any other short start symbol (up to 15 lines), within ~350 lines of tokens
+  if (!out.some((l) => l.startsWith("Uncommitted changes ("))) {
+    let room = 1400;
+    startSyms.forEach((x, i) => {
+      const s = x.s;
+      const span = s.end - s.line + 1;
+      if (A.CLASSY.has(s.kind) || span < 2) return;
+      const lead = i === 0 && (r.dominance >= 1.6 || r.u.frames.length || r.stringHits.length) && span <= 45;
+      if (!lead && (span > 15 || i > 3)) return;
+      const { text } = A.codeOf(a, s, 50);
+      const block = `${s.file}:${s.line}\n\`\`\`${A.LANG_TAG[a.files[s.file].lang] ?? ""}\n${text}\n\`\`\``;
+      if (A.tok(block) > room) return;
+      room -= A.tok(block);
+      out.push(block);
+    });
   }
   // "add X" prompts: show where the closest existing analogue is wired, so nothing is forgotten
   if (r.u.addIntent) {
@@ -657,7 +668,8 @@ export function briefing(a, prompt, { budget = 900 } = {}) {
   if (notes.length) out.push("Notes:", ...notes.slice(-5).map((n) => A.noteLine(a, n)));
   let text = out.join("\n");
   while (A.tok(text) > budget && out.length > 4) {
-    out.splice(out.findIndex((l) => l.startsWith("```") || l.includes("\n```")) >= 0 ? out.findIndex((l) => l.includes("```")) : out.length - 1, 1);
+    const lastCode = out.findLastIndex((l) => l.includes("```") && !l.startsWith("Uncommitted"));
+    out.splice(lastCode >= 0 ? lastCode : out.length - 1, 1);
     text = out.join("\n");
   }
   return text;
@@ -938,7 +950,7 @@ export function hookBrief() {
   if (prompt.length < 4 || prompt.startsWith("/") || prompt.startsWith("#")) return;
   const a = hookAtlas(input, 6000);
   if (!a) return;
-  const text = briefing(a, prompt, { budget: +(process.env.ATLAS_BRIEF_TOKENS || 900) });
+  const text = briefing(a, prompt, { budget: +(process.env.ATLAS_BRIEF_TOKENS || 1600) });
   if (!text) return;
   const st = loadState(input.session_id);
   const files = [...text.matchAll(/^ {2}(\S+) \(\d+ lines/gm)].map((m) => m[1]);
