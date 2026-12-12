@@ -13,6 +13,7 @@ import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import * as brain from "./brain.mjs";
 import * as runner from "./runner.mjs";
+import * as memory from "./memory.mjs";
 export { rankForPrompt, openAtlas, briefing } from "./brain.mjs";
 
 export const VERSION = "1.1.0";
@@ -1744,7 +1745,14 @@ function sessionStart() {
   const conv = brain.conventionsLine(a);
   if (conv) out.push(`Project: ${conv}.`);
   if (a.notes.length) out.push(`Project notes from earlier sessions:`, ...a.notes.slice(-12).map((x) => noteLine(a, x)));
+  const recent = memory.recentJournal(a, 3);
+  if (recent.length) out.push("Recent sessions:", ...recent);
   if (process.env.ATLAS_RULES !== "off") out.push(RULES);
+  if (input.source === "compact") {
+    try {
+      out.push(fs.readFileSync(memory.handoffFile(a, input.session_id), "utf8"));
+    } catch {}
+  }
   process.stdout.write(out.join("\n") + "\n");
 }
 
@@ -1799,6 +1807,8 @@ if (isMain) {
   else if (cmd === "brief") brain.hookBrief();
   else if (cmd === "post-edit") brain.hookPostEdit();
   else if (cmd === "stop-check") brain.hookStop();
+  else if (cmd === "pre-compact") brain.hookPreCompact();
+  else if (cmd === "session-end") brain.hookSessionEnd();
   else if (cmd === "--version") console.log(VERSION);
   else {
     try {

@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import * as A from "./atlas.mjs";
+import * as M from "./memory.mjs";
 
 export const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
 
@@ -613,7 +614,7 @@ export function conventionsLine(a) {
 }
 
 // ---------------------------------------------------------------------------- briefing (UserPromptSubmit)
-export function briefing(a, prompt, { budget = 1600 } = {}) {
+export function briefing(a, prompt, { budget = 1600, sessionId } = {}) {
   const r = rankForPrompt(a, prompt);
   if (r.abstain) return "";
   const g = a.graph;
@@ -682,6 +683,8 @@ export function briefing(a, prompt, { budget = 1600 } = {}) {
   const tests = relatedTests(a, files[0]);
   const cmd = testCommand(a, tests);
   if (cmd) out.push(verifyLine(a, tests, cmd));
+  const past = M.journalFor(a, files.slice(0, 3), { exclude: sessionId });
+  if (past.length) out.push("Earlier sessions in these files:", ...past);
   const notes = a.notes.filter((n) => files.includes(n.file) || n.target === "repo");
   if (notes.length) out.push("Notes:", ...notes.slice(-5).map((n) => A.noteLine(a, n)));
   let text = out.join("\n");
@@ -968,7 +971,7 @@ export function hookBrief() {
   if (prompt.length < 4 || prompt.startsWith("/") || prompt.startsWith("#")) return;
   const a = hookAtlas(input, 6000);
   if (!a) return;
-  const text = briefing(a, prompt, { budget: +(process.env.ATLAS_BRIEF_TOKENS || 1600) });
+  const text = briefing(a, prompt, { budget: +(process.env.ATLAS_BRIEF_TOKENS || 1600), sessionId: input.session_id });
   if (!text) return;
   const st = loadState(input.session_id);
   const files = [...text.matchAll(/^ {2}(\S+) \(\d+ lines/gm)].map((m) => m[1]);
@@ -1017,4 +1020,31 @@ export function hookStop() {
   saveState(input.session_id, st);
   const reason = `[atlas] Before finishing, a check of the ${files.length} file(s) you changed found:\n${formatCheck(res, a, files)}\nFix what's real; if an item is intentional, just say so and finish.`;
   process.stdout.write(JSON.stringify({ decision: "block", reason }));
+}
+
+/** PreCompact: write the hand-off note (and the journal entry) so the thread survives compaction. */
+export function hookPreCompact() {
+  const input = readStdin();
+  if (process.env.ATLAS_MEMORY === "off" || !input.transcript_path) return;
+  const a = hookAtlas(input, 4000);
+  if (!a) return;
+  const t = M.parseTranscript(input.transcript_path);
+  M.recordSession(a, input.session_id, t);
+  try {
+    a.ensureDir();
+    fs.writeFileSync(M.handoffFile(a, input.session_id), M.handoff(a, t));
+  } catch {}
+}
+
+/** SessionEnd: journal what this session asked for, changed and left failing. */
+export function hookSessionEnd() {
+  const input = readStdin();
+  if (process.env.ATLAS_MEMORY === "off" || !input.transcript_path) return;
+  const a = hookAtlas(input, 3000);
+  if (!a) return;
+  M.recordSession(a, input.session_id, M.parseTranscript(input.transcript_path));
+  try {
+    fs.rmSync(M.handoffFile(a, input.session_id), { force: true });
+    fs.rmSync(stateFile(input.session_id), { force: true });
+  } catch {}
 }

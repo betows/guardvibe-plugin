@@ -101,3 +101,35 @@ test("atlas_test: runs only the project's own commands and condenses the output"
   assert.doesNotMatch(c.text, /passing test 5\b/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("memory: hand-off before compaction and a journal recalled by later briefings", async () => {
+  const M = await import("./memory.mjs");
+  const dir = repo(FILES);
+  const sid = `m${process.pid}`;
+  const tr = path.join(dir, "t.jsonl");
+  const L = (o) => JSON.stringify(o);
+  fs.writeFileSync(
+    tr,
+    [
+      L({ type: "user", message: { content: "the invoice amount is wrong for refunds" } }),
+      L({ type: "assistant", message: { content: [{ type: "tool_use", id: "e1", name: "Edit", input: { file_path: path.join(dir, "src/billing/invoice.ts") } }] } }),
+      L({ type: "assistant", message: { content: [{ type: "tool_use", id: "b1", name: "Bash", input: { command: "npx vitest run src/billing" } }] } }),
+      L({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "b1", is_error: true, content: "Exit code 1\nAssertionError: expected 2 to be 3" }] } }),
+      L({ type: "user", message: { content: "also handle zero amounts" } }),
+    ].join("\n"),
+  );
+  fs.appendFileSync(path.join(dir, "src/billing/invoice.ts"), "// refunds\n");
+  const run = (cmd, input) => execFileSync("node", [ATLAS, cmd], { cwd: dir, input: JSON.stringify({ session_id: sid, cwd: dir, transcript_path: tr, ...input }) }).toString();
+  run("pre-compact", { trigger: "auto" });
+  const start = run("session-start", { source: "compact" });
+  assert.match(start, /Task: the invoice amount is wrong for refunds/);
+  assert.match(start, /also handle zero amounts/);
+  assert.match(start, /src\/billing\/invoice\.ts/);
+  assert.match(start, /Tried and failed.*npx vitest run src\/billing → .*AssertionError/s);
+  assert.match(start, /Last test\/check run: FAILED/);
+  run("session-end", {});
+  const a = openAtlas(dir);
+  assert.match(briefing(a, "sendInvoice rounding", { sessionId: "other" }), /Earlier sessions in these files:\n.*the invoice amount is wrong for refunds/);
+  assert.match(run("session-start", { source: "startup" }), /Recent sessions:/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
