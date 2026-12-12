@@ -5,7 +5,7 @@
     "url": "https://guardvibe-app.vercel.app"
   },
   "metadata": {
-    "description": "Security scanning for apps built with AI tools.",
+    "description": "GuardVibe security scanning and Atlas, a token-saving code graph, for Claude Code.",
     "version": "1.0.0"
   },
   "plugins": [
@@ -16,6 +16,14 @@
       "version": "1.0.0",
       "category": "security",
       "homepage": "https://guardvibe-app.vercel.app/docs#mcp"
+    },
+    {
+      "name": "atlas",
+      "source": "./plugins/atlas",
+      "description": "Code graph for Claude: understands large codebases without re-reading them, keeps project memory across sessions and cuts token use.",
+      "version": "1.0.0",
+      "category": "productivity",
+      "homepage": "https://github.com/betows/guardvibe-plugin/tree/main/plugins/atlas"
     }
   ]
 }
